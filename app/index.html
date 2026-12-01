@@ -961,6 +961,14 @@ button.font-btn{width:150px;text-align:left;overflow:hidden;white-space:nowrap;t
 .ri-swaps{display:flex;flex-direction:column;gap:5px;padding-top:6px;border-top:1px solid var(--line)}
 .ri-sw{display:flex;align-items:center;gap:6px;font-size:12px}.ri-sw canvas{width:36px;height:28px;border:1px solid var(--line2);border-radius:4px;background:repeating-conic-gradient(#e6e8ec 0 25%,#fff 0 50%) 0 0/8px 8px}.ri-sw span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:text}
 .walk .wk-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.walk input{width:100%}
+.ri-fill{display:flex;align-items:center;gap:6px}.ri-fill input{flex:1;min-width:0}.ri-fill output{font-size:11px;color:var(--ink);min-width:74px}
+
+.mb-box{display:flex;flex-direction:column;gap:6px;margin:6px 0 10px;padding:9px 10px;border:1px solid var(--line);border-radius:9px}
+.mb-box .ochk{display:flex;align-items:center;gap:7px;font-size:13px}
+.sl input.mbn{width:100%;min-width:0;height:26px;min-height:26px!important;padding:0 4px;text-align:right;font-variant-numeric:tabular-nums;font-size:12px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--ink);-moz-appearance:textfield}
+.sl input.mbn:hover{border-color:var(--line)}.sl input.mbn:focus{border-color:var(--accent);outline:none}
+.sl input.mbn::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.mb-box .hint{margin:0;font-size:11.5px}
 
 </style>
 
@@ -1281,6 +1289,9 @@ button.font-btn{width:150px;text-align:left;overflow:hidden;white-space:nowrap;t
         <div class="sl"><label for="kS">Scale %</label><input type="range" id="kS" min="5" max="400" data-k="s"><input type="number" class="kval" data-kv="s" step="1" aria-label="Type a value"></div>
         <div class="sl"><label for="kR">Rotate °</label><input type="range" id="kR" min="-360" max="360" data-k="r"><input type="number" class="kval" data-kv="r" step="1" aria-label="Type a value"></div>
         <div class="sl"><label for="kO">Opacity %</label><input type="range" id="kO" min="0" max="100" data-k="o"><input type="number" class="kval" data-kv="o" step="1" aria-label="Type a value"></div>
+        <div class="mb-box" id="mbBox"><label class="ochk" title="Blur this layer where it moves between keyframes"><input type="checkbox" id="kMb"> <b id="kMbT">Motion blur</b></label>
+          <div class="sl mb-sl"><label for="kMbAmt">Amount %</label><input type="range" id="kMbAmt" min="5" max="100" step="1"><input type="number" class="mbn" id="kMbN" min="5" max="100" step="1" aria-label="Motion blur amount"></div>
+          <p class="hint" id="kMbHint"></p></div>
         <div class="field"><label for="kEase">Easing out of this key</label><select id="kEase"><option value="linear">Linear</option><option value="inout">Ease in-out</option><option value="in">Ease in</option><option value="out">Ease out</option><option value="back">Overshoot</option><option value="bounce">Bounce</option><option value="step">Hold (step)</option><option value="custom">Custom curve</option></select></div>
         <div class="row-btns"><button class="btn sm" id="kAdd" type="button">Set key here</button><button class="btn sm danger" id="kDel" type="button">Delete key</button><button class="btn sm" id="kClear" type="button">Clear all keys</button></div>
         <h4>Keys on this layer</h4>
@@ -1335,6 +1346,7 @@ button.font-btn{width:150px;text-align:left;overflow:hidden;white-space:nowrap;t
         </div>
         <label class="ochk"><input type="checkbox" id="rigShowParts" checked> Part colors</label>
         <label class="ochk"><input type="checkbox" id="rigLabels" checked> Labels</label>
+        <label class="ochk" title="Fill the gaps that open when parts bend at their joints"><input type="checkbox" id="rigFill" checked> Fill joint gaps</label>
         <span class="grow"></span>
         <button class="btn sm" type="button" id="rigSavePose" hidden title="Add this test pose to the character's pose library">Save pose</button><button class="btn sm" type="button" id="rigResetPose" hidden>Reset test pose</button>
         <button class="ib sm" type="button" id="rigUndo" title="Undo (Ctrl/⌘ Z)">↶</button><button class="ib sm" type="button" id="rigRedo" title="Redo">↷</button>
@@ -1414,7 +1426,7 @@ button.font-btn{width:150px;text-align:left;overflow:hidden;white-space:nowrap;t
 <script>
 /* Inkframe core: model, rendering, undo, persistence */
 'use strict';
-const APP_VERSION = '1.20.0', APP_BUILD = '2026.12.01.03';
+const APP_VERSION = '1.20.2', APP_BUILD = '2026.12.01.05';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -1596,6 +1608,17 @@ function renderFrame(ctx, fi, o = {}) {
   const paper = o.paper !== false, texture = o.texture !== false, live = !!o.live;
   ctx.save();
   ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+  /* camera motion blur: the whole frame, rendered across the shutter and averaged */
+  const CL = !o.noCamMB && !o.noMB && P.type === 'animation' && typeof camLayer === 'function' ? camLayer() : null;
+  if (CL && CL.mblur && CL.mblur.on && camMatrix(fi, o)) {
+    const sh = clamp((CL.mblur.amount == null ? 50 : CL.mblur.amount) / 100, .02, 1), a = camState(CL, fi - sh / 2), b = camState(CL, fi + sh / 2);
+    if (a.sh > 0 || ['x', 'y', 's', 'r'].some(k => Math.abs(a[k] - b[k]) > .01)) {
+      const n = Math.min(live ? 8 : 16, mbCount(a, b, W, H, a.sh * 2)), cw = ctx.canvas.width, chh = ctx.canvas.height, T = mkCanvas(cw, chh), tx = T.getContext('2d'), A = mkCanvas(cw, chh), ax = A.getContext('2d');
+      ax.globalCompositeOperation = 'lighter'; ax.globalAlpha = 1 / n;
+      for (let k = 0; k < n; k++) { tx.setTransform(1, 0, 0, 1, 0, 0); tx.clearRect(0, 0, cw, chh); tx.setTransform(ctx.getTransform()); renderFrame(tx, fi, { ...o, camF: (o.camF != null ? o.camF : fi) + (k / (n - 1) - .5) * sh, noCamMB: true }); ax.drawImage(T, 0, 0); }
+      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(A, 0, 0); ctx.restore(); return;
+    }
+  }
   if (paper) { ctx.fillStyle = P.paper.color; ctx.fillRect(0, 0, W, H); }
   const cam = typeof camMatrix === 'function' ? camMatrix(fi, o) : null; // looking through the scene's camera
   if (cam) { ctx.save(); ctx.transform(cam.a, cam.b, cam.c, cam.d, cam.e, cam.f); }
@@ -1614,7 +1637,9 @@ function renderFrame(ctx, fi, o = {}) {
     let clipBase = null;
     if (!clip) base.masks = maskOf[L.id];
     if (clip) { if (!base.dev) { base.dev = cloneCanvas(toDevice(ctx, 'B', base.src, base.t, W, H)); if (base.masks) applyMasks(ctx, base.dev, base.masks, W, H); } clipBase = base.dev; }
-    compositeLayer(ctx, src, L.blend || 'source-over', L.opacity * (t ? clamp(t.o, 0, 1) : 1), t, W, H, clipBase, maskOf[L.id]);
+    const blur = L.mblur && L.mblur.on && P.type === 'animation' && !o.noMB && mbMoving(L, fi, clamp((L.mblur.amount == null ? 50 : L.mblur.amount) / 100, .02, 1));
+    if (blur) compositeLayer(ctx, mbLayer(ctx, L, fi, src, W, H), L.blend || 'source-over', L.opacity * (t ? clamp(t.o, 0, 1) : 1), null, W, H, clipBase, maskOf[L.id], true);
+    else compositeLayer(ctx, src, L.blend || 'source-over', L.opacity * (t ? clamp(t.o, 0, 1) : 1), t, W, H, clipBase, maskOf[L.id]);
   });
   /* while a mask layer is selected, show its paint as a red overlay so you can see what you are masking */
   if (live && S.li != null && P.layers[S.li] && P.layers[S.li].mask && P.layers[S.li].visible && S.showMask !== false) {
@@ -1775,7 +1800,7 @@ async function idbDo(mode, fn) {
 }
 function serSpill(c) { return c.spill && c.spill.c ? { spill: { k: c.spill.k, x: c.spill.x, y: c.spill.y, png: c.spill.c.toDataURL('image/png') } } : {}; }
 function serLayers(frames, layers) {
-  return layers.map(L => ({ id: L.id, name: L.name, visible: L.visible, opacity: L.opacity, blend: L.blend, locked: L.locked, ai: !!L.ai, lockAlpha: !!L.lockAlpha, clip: !!L.clip, rig: L.rig || null, place: L.place || null, mask: L.mask || null, cam: !!L.cam, keys: L.keys,
+  return layers.map(L => ({ id: L.id, name: L.name, visible: L.visible, opacity: L.opacity, blend: L.blend, locked: L.locked, ai: !!L.ai, lockAlpha: !!L.lockAlpha, clip: !!L.clip, rig: L.rig || null, place: L.place || null, mask: L.mask || null, cam: !!L.cam, mblur: L.mblur || null, keys: L.keys,
     cels: Object.fromEntries(Object.entries(L.cels).filter(([fid]) => frames.some(f => f.id === fid)).map(([fid, c]) => [fid, c.objs && c.objs.length ? { png: (c.base || mkCanvas(c.c.width, c.c.height)).toDataURL('image/png'), objs: serObjs(c.objs), svg: c.svg || null, prompt: c.prompt || null, ...serSpill(c) } : { png: c.c.toDataURL('image/png'), svg: c.svg || null, prompt: c.prompt || null, ...serSpill(c) }])) }));
 }
 function serialize(P) {
@@ -1800,7 +1825,7 @@ async function deserialize(o) {
   const w = clamp(o.w | 0, 16, 4096), h = clamp(o.h | 0, 16, 4096);
   const P = { id: String(o.id || uid()), name: String(o.name || 'Untitled'), type: o.type, w, h, fps: clamp(+o.fps || 12, 1, 60), hold: !!o.hold, paper: Object.assign({ tex: 'none', color: '#ffffff', str: .35 }, o.paper || {}), created: o.created || Date.now(), updated: o.updated || Date.now(), frames: o.frames.map(f => ({ id: String(f.id), shot: Object.assign(newFrame().shot, f.shot || {}) })), layers: [] };
   for (const l of o.layers) {
-    const L = newLayer(String(l.name || 'Layer'), { id: String(l.id || uid()), visible: l.visible !== false, opacity: clamp(+l.opacity, 0, 1), blend: BLENDS.some(b => b[0] === l.blend) ? l.blend : 'source-over', locked: !!l.locked, ai: !!l.ai, lockAlpha: !!l.lockAlpha, clip: !!l.clip, rig: l.rig ? String(l.rig) : null, place: cleanPlace(l.place), mask: cleanMask(l.mask), keys: Array.isArray(l.keys) ? l.keys.map(k => ({ f: k.f | 0, x: +k.x || 0, y: +k.y || 0, s: +k.s || 1, r: +k.r || 0, o: k.o == null ? 1 : +k.o, ease: EASE[k.ease] || k.ease === 'custom' ? k.ease : 'linear', ...(Array.isArray(k.bez) && k.bez.length === 4 ? { bez: k.bez.map(v => clamp(+v || 0, -2, 3)) } : {}), ...(k.pose && typeof k.pose === 'object' ? { pose: cleanPose(k.pose) } : {}), ...(k.po ? { po: true } : {}), ...(k.sh ? { sh: clamp(+k.sh || 0, 0, 500) } : {}) })) : [], cam: !!l.cam });
+    const L = newLayer(String(l.name || 'Layer'), { id: String(l.id || uid()), visible: l.visible !== false, opacity: clamp(+l.opacity, 0, 1), blend: BLENDS.some(b => b[0] === l.blend) ? l.blend : 'source-over', locked: !!l.locked, ai: !!l.ai, lockAlpha: !!l.lockAlpha, clip: !!l.clip, rig: l.rig ? String(l.rig) : null, place: cleanPlace(l.place), mask: cleanMask(l.mask), mblur: l.mblur && typeof l.mblur === 'object' ? { on: !!l.mblur.on, amount: clamp(+l.mblur.amount || 50, 1, 100) } : null, keys: Array.isArray(l.keys) ? l.keys.map(k => ({ f: k.f | 0, x: +k.x || 0, y: +k.y || 0, s: +k.s || 1, r: +k.r || 0, o: k.o == null ? 1 : +k.o, ease: EASE[k.ease] || k.ease === 'custom' ? k.ease : 'linear', ...(Array.isArray(k.bez) && k.bez.length === 4 ? { bez: k.bez.map(v => clamp(+v || 0, -2, 3)) } : {}), ...(k.pose && typeof k.pose === 'object' ? { pose: cleanPose(k.pose) } : {}), ...(k.po ? { po: true } : {}), ...(k.sh ? { sh: clamp(+k.sh || 0, 0, 500) } : {}) })) : [], cam: !!l.cam });
     for (const [fid, c] of Object.entries(l.cels || {})) {
       if (typeof c.png !== 'string' || !c.png.startsWith('data:image/')) continue;
       const cv = mkCanvas(w, h);
@@ -3316,6 +3341,24 @@ function customComposite(ctx, D, mode, alpha) {
 /* composite one layer source onto ctx with blend, opacity, transform and an optional clipping base */
 /* layer masks: mask layers are not drawn themselves; each one hides ("Paint hides") or shows only ("Paint shows")
    the parts of the layers it is parented to where it has paint. masks = [{ src, t, mode }] */
+/* ---------- motion blur ----------
+   A layer (or the camera) with motion blur on is drawn several times across the shutter — the slice of time around the
+   frame set by Amount (100% = the whole gap to the next frame) — and the copies are averaged. Only where it moves. */
+function mbMoving(L, fi, sh) {
+  const a = tfAt(L, fi - sh / 2), b = tfAt(L, fi + sh / 2);
+  if (a && b && ['x', 'y', 's', 'r'].some(k => Math.abs((a[k] || 0) - (b[k] || 0)) > .01)) return true;
+  if (L.rig && typeof poseAt === 'function') { const p = poseAt(L, fi - sh / 2), q = poseAt(L, fi + sh / 2); if (Math.abs(p.x - q.x) + Math.abs(p.y - q.y) > .01) return true; for (const k in q.a) if (!k.startsWith('sw:') && Math.abs((p.a[k] || 0) - (q.a[k] || 0)) > .05) return true; }
+  return false;
+}
+function mbCount(a, b, W, H, extra) { const R = Math.hypot(W, H) / 2, d = Math.hypot(a.x - b.x, a.y - b.y) + Math.abs(a.r - b.r) * Math.PI / 180 * R * .5 + Math.abs(a.s - b.s) * R + (extra || 0); return clamp(Math.ceil(d / 1.5), 3, 32); }
+function mbLayer(ctx, L, fi, src, W, H) {
+  const sh = clamp((L.mblur.amount == null ? 50 : L.mblur.amount) / 100, .02, 1);
+  const a = Object.assign({}, KDEF, tfAt(L, fi - sh / 2) || {}), b = Object.assign({}, KDEF, tfAt(L, fi + sh / 2) || {}), n = mbCount(a, b, W, H, L.rig ? 40 : 0);
+  const cw = ctx.canvas.width, ch = ctx.canvas.height, A = devCanvas('MB', cw, ch), ax = A.getContext('2d');
+  ax.globalCompositeOperation = 'lighter'; ax.globalAlpha = 1 / n; // adding n copies at 1/n each averages them
+  for (let k = 0; k < n; k++) { const f = fi + (k / (n - 1) - .5) * sh, s = L.rig && typeof rigLayerCanvas === 'function' ? rigLayerCanvas(L, f) : src; if (!s) continue; ax.drawImage(toDevice(ctx, 'L', s, tfAt(L, f), W, H), 0, 0); }
+  ax.globalAlpha = 1; ax.globalCompositeOperation = 'source-over'; return A;
+}
 let canvasFilterOK = null;
 function featherCanvas(K, r) { /* soft edges: blur the mask (canvas filter, or a smooth downscale where filters are missing) */
   if (r < .5) return K;
@@ -3338,9 +3381,9 @@ function applyMasks(ctx, D, masks, W, H) {
   }
   dx.globalCompositeOperation = 'source-over'; return D;
 }
-function compositeLayer(ctx, src, mode, alpha, t, W, H, clipBase, masks) {
-  if (masks && masks.length) {
-    const D = toDevice(ctx, 'L', src, t, W, H); applyMasks(ctx, D, masks, W, H);
+function compositeLayer(ctx, src, mode, alpha, t, W, H, clipBase, masks, devSrc) {
+  if ((masks && masks.length) || devSrc) { // devSrc: src is already in device space (motion blur)
+    const D = devSrc ? src : toDevice(ctx, 'L', src, t, W, H); if (masks && masks.length) applyMasks(ctx, D, masks, W, H);
     if (clipBase) { const dx = D.getContext('2d'); dx.globalCompositeOperation = 'destination-in'; dx.drawImage(clipBase, 0, 0); dx.globalCompositeOperation = 'source-over'; }
     if (NATIVE_BLENDS.has(mode)) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = alpha; ctx.globalCompositeOperation = mode; ctx.drawImage(D, 0, 0); ctx.restore(); }
     else customComposite(ctx, D, mode, alpha);
@@ -3517,6 +3560,7 @@ const GUIDE = [
     <ul>
       <li>Every joint and part has a name you can change on the left; <b>Labels</b> shows joint names on the drawing and <b>Part colors</b> tints each part.</li>
       <li><b>Move</b> drags joint dots. <b>Forward / Back</b> sets which part draws in front. Delete removes a joint (its children attach to its parent).</li>
+      <li><b>Fill joint gaps</b> (on by default) hides the notch a rigid part leaves when it bends: the artwork right at the joint is swept through the in-between angles under the part, so the gap fills with matching color and texture. Each joint's <b>Gap fill</b> size is measured automatically — drag it bigger or smaller, or to 0 to turn it off for that joint. Drawing a little overlap where parts meet still gives the cleanest result.</li>
       <li><b>Test pose</b> lets you bend the rig to check it; it isn't saved.</li>
       <li><b>Update art…</b> takes new artwork from a layer and keeps the joints, so you can redraw and come back.</li>
     </ul>
@@ -3552,6 +3596,7 @@ const GUIDE = [
     <p><b>Onion skin</b> shows the previous frames in red and the next frames in blue. Set how many with ±1–3. Set speed with <b>FPS</b>; 12 is classic “on twos” animation, 24 is film.</p>
     <h3>Keyframes</h3>
     <p>The <b>Keys</b> tab moves, scales, rotates and fades a whole layer over time. Changing any value sets a key (a red diamond) on the current frame; in between, Inkframe tweens with the easing you choose: linear, ease, overshoot, bounce or hold. The <b>Transform</b> tool (K) does the same by dragging on the canvas.</p>
+    <p><b>Motion blur</b> (in the Keys tab) smears a layer along its path on frames where it moves between keyframes — including a rigged character's swinging limbs — and stays sharp where it holds still. <b>Amount</b> is how much of each frame's time the blur covers: 50% looks like film, 100% is a long streak. Turn it on for the <b>camera layer</b> to blur the whole picture while the camera pans, zooms, rotates or shakes. It shows on the canvas, in playback and in every export.</p>
     <h3>Claude poses</h3>
     <p><b>Motion → drawings</b> has Claude draw a movement as a series of poses on this layer, each based on the previous one, held for 1–3 frames.</p>`],
   ['draw', 'Drawing and painting', `
@@ -4651,7 +4696,26 @@ $('#kEase').onchange = e => keyOp(L => { setKey(L, S.fi, {}).ease = e.target.val
 $('#kAdd').onclick = () => keyOp(L => setKey(L, S.fi, {}));
 $('#kDel').onclick = () => keyOp(L => { L.keys = L.keys.filter(k => k.f !== S.fi); });
 $('#kClear').onclick = async () => { if (await ask('Clear all keys on this layer?', 'The layer returns to its original position. You can undo this.', [['Cancel', false, 'ghost'], ['Clear keys', true, 'primary']])) keyOp(L => { L.keys = []; }); };
+function syncMB() {
+  const L = S.P && L_(), box = $('#mbBox'); if (!box || !L) return;
+  const m = L.mblur || { on: false, amount: 50 }, amt = Math.round(m.amount == null ? 50 : m.amount);
+  $('#kMb').checked = !!m.on; $('#kMbT').textContent = L.cam ? 'Camera motion blur' : 'Motion blur';
+  if (document.activeElement !== $('#kMbAmt')) $('#kMbAmt').value = amt; if (document.activeElement !== $('#kMbN')) $('#kMbN').value = amt;
+  $('#kMbAmt').disabled = $('#kMbN').disabled = !m.on;
+  $('#kMbHint').textContent = !m.on ? (L.cam ? 'Blurs the whole frame while the camera moves or shakes.' : 'Blurs this layer on frames where it moves between keyframes.') : `${amt}% of each frame's time (50% looks like film${L.rig ? '; includes joint movement' : ''}). Shows in playback and exports.`;
+}
+{
+  let before = null; const id = () => L_().id, put = m => { const L = S.P.layers.find(x => x.id === pendId); if (L) L.mblur = m ? { ...m } : null; syncMB(); render(); }; let pendId = null;
+  let pending = false;
+  const live = v => { const L = L_(); if (!pending) { pending = true; before = L.mblur ? { ...L.mblur } : null; pendId = L.id; } L.mblur = { on: true, amount: clamp(v, 5, 100) }; markDirty(); syncMB(); render(); };
+  const done = label => { const L = S.P.layers.find(x => x.id === pendId); if (!L) return; const b = before, a = L.mblur ? { ...L.mblur } : null, lid = pendId; before = null; pending = false; if (JSON.stringify(a) === JSON.stringify(b)) return; pushUndo({ label, undo: () => { pendId = lid; put(b); }, redo: () => { pendId = lid; put(a); } }); };
+  $('#kMb').onchange = e => { const L = L_(); before = L.mblur ? { ...L.mblur } : null; pendId = L.id; L.mblur = { on: e.target.checked, amount: (L.mblur && L.mblur.amount) || 50 }; markDirty(); syncMB(); render(); done(e.target.checked ? 'Motion blur on' : 'Motion blur off'); };
+  $('#kMbAmt').addEventListener('input', e => live(+e.target.value)); $('#kMbAmt').addEventListener('change', () => done('Motion blur amount'));
+  $('#kMbN').addEventListener('change', e => { live(+e.target.value || 50); done('Motion blur amount'); });
+  $('#kMbN').addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') e.target.blur(); });
+}
 function syncKeys() {
+  syncMB();
   if (!S.P || S.P.type !== 'animation') return;
   const L = L_(), t = Object.assign({}, KDEF, tfAt(L, S.fi) || {}), W = S.P.w, H = S.P.h;
   $('#kX').min = -W; $('#kX').max = W; $('#kY').min = -H; $('#kY').max = H;
@@ -6879,11 +6943,50 @@ function rigMats(rig, pose) {
   };
   rig.parts.forEach(p => get(p, 0)); return M;
 }
+/* ---------- joint fill ----------
+   A rigid part turning at its joint opens a wedge-shaped gap. The artwork right around the joint (from the part and
+   the part it hangs from) is swept through the in-between angles underneath the part, so the gap fills with matching
+   color and texture. Size per joint: p.fill (null = automatic, 0 = off); the whole rig: rig.fill === false turns it off. */
+function autoFillRadius(rig, i) {
+  /* about half the limb's thickness next to the joint, measured across the bone */
+  const p = rig.parts[i], as = rigBuild(rig).assign, W = rig.w, H = rig.h, v = i + 1;
+  let cx = 0, cy = 0, n = 0; for (let k = 0; k < as.length; k++) if (as[k] === v) { cx += k % W; cy += (k / W) | 0; n++; }
+  if (!n) return 0; cx /= n; cy /= n;
+  const kid = rigKids(rig, p.id)[0], tx = kid ? kid.jx : cx, ty = kid ? kid.jy : cy, len = Math.hypot(tx - p.jx, ty - p.jy) || 1, dx = (tx - p.jx) / len, dy = (ty - p.jy) / len;
+  const at = (x, y) => { x = Math.round(x); y = Math.round(y); return x >= 0 && y >= 0 && x < W && y < H && as[y * W + x] === v; };
+  let best = 0;
+  for (let t = 3; t <= Math.min(len * .5, 40); t += 3) {
+    const sx = p.jx + dx * t, sy = p.jy + dy * t; let a = 0, b = 0;
+    while (a < 200 && at(sx - dy * (a + 1), sy + dx * (a + 1))) a++; while (b < 200 && at(sx + dy * (b + 1), sy - dx * (b + 1))) b++;
+    best = Math.max(best, a + b + 1);
+  }
+  return clamp(Math.round(best * .55), 4, 90);
+}
+function jointPatch(rig, i) {
+  const c = rigBuild(rig), p = rig.parts[i]; if (rig.fill === false || !p.parent || !rigPart(rig, p.parent)) return null;
+  c.patches = c.patches || []; if (c.patches[i] !== undefined) return c.patches[i];
+  const r = p.fill != null ? p.fill : autoFillRadius(rig, i); if (!r || r < 1) return (c.patches[i] = null);
+  const as = c.assign, d = rigSrcData(rig).data, W = rig.w, H = rig.h;
+  const size = Math.ceil(r * 2) + 2, x0 = Math.round(p.jx - r) - 1, y0 = Math.round(p.jy - r) - 1, cv = mkCanvas(size, size), x = cv.getContext('2d'), img = x.createImageData(size, size);
+  for (let yy = 0; yy < size; yy++) for (let xx = 0; xx < size; xx++) {
+    const sx = x0 + xx, sy = y0 + yy; if (sx < 0 || sy < 0 || sx >= W || sy >= H) continue;
+    if (as[sy * W + sx] !== i + 1) continue; // only the bending part's own artwork, so nothing of the body gets swept outward
+    const dist = Math.hypot(sx - p.jx, sy - p.jy) / r; if (dist >= 1) continue;
+    const fall = dist < .7 ? 1 : 1 - (dist - .7) / .3, s4 = (sy * W + sx) * 4, o = (yy * size + xx) * 4; // soft edge so it blends in
+    img.data[o] = d[s4]; img.data[o + 1] = d[s4 + 1]; img.data[o + 2] = d[s4 + 2]; img.data[o + 3] = d[s4 + 3] * fall;
+  }
+  x.putImageData(img, 0, 0); return (c.patches[i] = { c: cv, x: x0, y: y0, r });
+}
 function drawRig(ctx, rig, pose, base, tint) {
   if (!rig.parts.length) { ctx.setTransform(base); ctx.drawImage(rig.src, 0, 0); return; }
   const c = rigBuild(rig), M = rigMats(rig, pose);
   const a = (pose && pose.a) || {};
   rig.parts.forEach((p, i) => {
+    const ang = a[p.id] || 0, jp = Math.abs(ang) > .5 && jointPatch(rig, i);
+    if (jp) { /* sweep the joint's artwork through the in-between angles, under the part */
+      const Mp = M[p.parent], n = clamp(Math.ceil(Math.abs(ang) / 5), 2, 24);
+      for (let k = 0; k <= n; k++) { ctx.setTransform(base.multiply(Mp).translate(p.jx, p.jy).rotate(ang * k / n).translate(-p.jx, -p.jy).translate(jp.x, jp.y)); ctx.drawImage(jp.c, 0, 0); }
+    }
     const si = Math.round(a['sw:' + p.id] || 0), sw = si > 0 && p.swaps && p.swaps[si - 1];
     if (sw) { ctx.setTransform(base.multiply(M[p.id]).translate(sw.x, sw.y)); ctx.drawImage(sw.c, 0, 0); return; } // an alternate drawing for this part
     const pc = c.parts[i]; if (!pc) return; ctx.setTransform(base.multiply(M[p.id]).translate(pc.x, pc.y)); ctx.drawImage(tint ? pc.tint : pc.c, 0, 0);
@@ -6940,7 +7043,7 @@ function serRig(r) {
   const m = mkCanvas(r.w, r.h), x = m.getContext('2d'), img = x.createImageData(r.w, r.h);
   for (let i = 0; i < r.map.length; i++) { img.data[i * 4] = r.map[i]; img.data[i * 4 + 3] = 255; }
   x.putImageData(img, 0, 0);
-  return { id: r.id, name: r.name, kind: r.kind, w: r.w, h: r.h, ox: r.ox, oy: r.oy, srcLayer: r.srcLayer || null, srcLayers: r.srcLayers || null, skip: r.skip || [], parts: r.parts.map(p => ({ id: p.id, pk: p.pk || null, name: p.name, jn: p.jn, jx: p.jx, jy: p.jy, parent: p.parent || null, swaps: (p.swaps || []).map(s => ({ id: s.id, name: s.name, x: s.x, y: s.y, png: s.c.toDataURL('image/png') })) })), poses: r.poses || [], src: r.src.toDataURL('image/png'), map: m.toDataURL('image/png') };
+  return { id: r.id, name: r.name, kind: r.kind, w: r.w, h: r.h, ox: r.ox, oy: r.oy, srcLayer: r.srcLayer || null, srcLayers: r.srcLayers || null, skip: r.skip || [], parts: r.parts.map(p => ({ id: p.id, pk: p.pk || null, name: p.name, jn: p.jn, jx: p.jx, jy: p.jy, parent: p.parent || null, ...(p.fill != null ? { fill: p.fill } : {}), swaps: (p.swaps || []).map(s => ({ id: s.id, name: s.name, x: s.x, y: s.y, png: s.c.toDataURL('image/png') })) })), poses: r.poses || [], fill: r.fill !== false, src: r.src.toDataURL('image/png'), map: m.toDataURL('image/png') };
 }
 async function loadRigs(list) {
   const out = [];
@@ -6951,10 +7054,10 @@ async function loadRigs(list) {
       const src = mkCanvas(w, h); src.getContext('2d').drawImage(await loadImg(o.src), 0, 0);
       const map = new Uint8Array(w * h);
       if (typeof o.map === 'string' && o.map.startsWith('data:image/png')) { const mc = mkCanvas(w, h), mx = mc.getContext('2d'); mx.drawImage(await loadImg(o.map), 0, 0); const d = mx.getImageData(0, 0, w, h).data; for (let i = 0; i < map.length; i++) map[i] = d[i * 4]; }
-      const parts = (o.parts || []).slice(0, 250).map(p => ({ id: String(p.id || uid()), pk: p.pk ? String(p.pk) : null, name: String(p.name || 'Part').slice(0, 60), jn: String(p.jn || 'Joint').slice(0, 60), jx: +p.jx || 0, jy: +p.jy || 0, parent: p.parent ? String(p.parent) : null, _sw: Array.isArray(p.swaps) ? p.swaps.slice(0, 40) : [] }));
+      const parts = (o.parts || []).slice(0, 250).map(p => ({ id: String(p.id || uid()), pk: p.pk ? String(p.pk) : null, name: String(p.name || 'Part').slice(0, 60), jn: String(p.jn || 'Joint').slice(0, 60), jx: +p.jx || 0, jy: +p.jy || 0, parent: p.parent ? String(p.parent) : null, ...(p.fill != null && isFinite(+p.fill) ? { fill: clamp(+p.fill, 0, 300) } : {}), _sw: Array.isArray(p.swaps) ? p.swaps.slice(0, 40) : [] }));
       for (const p of parts) { const list = []; for (const s of p._sw) { if (typeof s.png !== 'string' || !s.png.startsWith('data:image/png')) continue; try { const im = await loadImg(s.png), c = mkCanvas(clamp(im.width, 1, 4096), clamp(im.height, 1, 4096)); c.getContext('2d').drawImage(im, 0, 0); list.push({ id: String(s.id || uid()), name: String(s.name || 'Drawing').slice(0, 60), x: +s.x || 0, y: +s.y || 0, c }); } catch (e) { } } delete p._sw; if (list.length) p.swaps = list; }
       const poses = Array.isArray(o.poses) ? o.poses.slice(0, 200).map(q => ({ id: String(q.id || uid()), name: String(q.name || 'Pose').slice(0, 60), a: Object.fromEntries(Object.entries(q.a || {}).filter(([, v]) => isFinite(+v)).map(([k, v]) => [String(k), +v])) })) : [];
-      out.push({ id: String(o.id || uid()), name: String(o.name || 'Character').slice(0, 60), kind: o.kind === 'custom' ? 'custom' : 'human', w, h, ox: +o.ox || 0, oy: +o.oy || 0, srcLayer: o.srcLayer || null, srcLayers: Array.isArray(o.srcLayers) ? o.srcLayers.map(String) : null, skip: Array.isArray(o.skip) ? o.skip.map(String) : [], parts, poses, src, map, ver: 1 });
+      out.push({ id: String(o.id || uid()), name: String(o.name || 'Character').slice(0, 60), kind: o.kind === 'custom' ? 'custom' : 'human', w, h, ox: +o.ox || 0, oy: +o.oy || 0, srcLayer: o.srcLayer || null, srcLayers: Array.isArray(o.srcLayers) ? o.srcLayers.map(String) : null, skip: Array.isArray(o.skip) ? o.skip.map(String) : [], parts, poses, fill: o.fill !== false, src, map, ver: 1 });
     } catch (e) { }
   }
   return out;
@@ -7011,8 +7114,8 @@ function rigOverlay() {
 }
 
 /* ---------- edits with their own undo ---------- */
-function rigSnap(r) { return { parts: r.parts.map(p => ({ ...p, ...(p.swaps ? { swaps: p.swaps.slice() } : {}) })), map: r.map.slice(), skip: (r.skip || []).slice(), src: r.src, w: r.w, h: r.h, ox: r.ox, oy: r.oy, name: r.name }; }
-function rigApply(r, s) { Object.assign(r, { parts: s.parts.map(p => ({ ...p, ...(p.swaps ? { swaps: p.swaps.slice() } : {}) })), map: s.map.slice(), skip: s.skip.slice(), src: s.src, w: s.w, h: s.h, ox: s.ox, oy: s.oy, name: s.name }); rigTouch(r); if (RZ.sel && !rigPart(r, RZ.sel)) RZ.sel = null; }
+function rigSnap(r) { return { parts: r.parts.map(p => ({ ...p, ...(p.swaps ? { swaps: p.swaps.slice() } : {}) })), map: r.map.slice(), skip: (r.skip || []).slice(), src: r.src, w: r.w, h: r.h, ox: r.ox, oy: r.oy, name: r.name, fill: r.fill }; }
+function rigApply(r, s) { Object.assign(r, { parts: s.parts.map(p => ({ ...p, ...(p.swaps ? { swaps: p.swaps.slice() } : {}) })), map: s.map.slice(), skip: s.skip.slice(), src: s.src, w: s.w, h: s.h, ox: s.ox, oy: s.oy, name: s.name, fill: s.fill }); rigTouch(r); if (RZ.sel && !rigPart(r, RZ.sel)) RZ.sel = null; }
 function rigEdit(fn) { const r = curRig(); if (!r) return; RZ.undo.push({ id: r.id, s: rigSnap(r) }); if (RZ.undo.length > 40) RZ.undo.shift(); RZ.redo = []; fn(r); rigTouch(r); markDirty(); rigUI(); }
 function rigUndo(redo) {
   const from = redo ? RZ.redo : RZ.undo, to = redo ? RZ.undo : RZ.redo, it = from.pop(); if (!it) return;
@@ -7148,7 +7251,7 @@ function rigUI() {
   $('#rigKind').textContent = r ? (r.kind === 'human' ? 'Human' : 'Custom') : '';
   $$('#rigTools [data-rt]').forEach(b => { b.hidden = !r || (b.dataset.only && b.dataset.only !== r.kind); b.setAttribute('aria-pressed', b.dataset.rt === RZ.tool); });
   ['rigAdd', 'rigArt', 'rigResetPose', 'rigShowParts', 'rigLabels'].forEach(id => { const el = $('#' + id); if (el) el.disabled = !r; });
-  $('#rigShowParts').checked = RZ.showParts; $('#rigLabels').checked = RZ.labels;
+  $('#rigShowParts').checked = RZ.showParts; $('#rigLabels').checked = RZ.labels; $('#rigFill').checked = !r || r.fill !== false; $('#rigFill').disabled = !r;
   $('#rigResetPose').hidden = !RZ.pose; $('#rigSavePose').hidden = !RZ.pose;
   $('#rigUndo').disabled = !RZ.undo.length; $('#rigRedo').disabled = !RZ.redo.length;
   rigTree(); rigInspector(); rigHint(); rigDraw();
@@ -7178,6 +7281,7 @@ function rigInspector() {
   box.innerHTML = `<label>Joint name<input type="text" id="riJn" maxlength="60"></label><label>Part name<input type="text" id="riPn" maxlength="60"></label>
     <label>Connected to<select id="riPar">${opts}</select></label>
     <div class="ri-row"><span>Draw order</span><button class="btn sm" type="button" id="riUp" ${i >= r.parts.length - 1 ? 'disabled' : ''} title="Draw in front of the next part">Forward</button><button class="btn sm" type="button" id="riDn" ${i <= 0 ? 'disabled' : ''} title="Draw behind the previous part">Back</button></div>
+    ${p.parent ? `<label title="How far around this joint the artwork is swept to fill gaps when it bends. Auto measures it for you.">Gap fill <span class="ri-fill"><input type="range" id="riFill" min="0" max="140"><output id="riFillO"></output><button class="btn sm ghost" type="button" id="riFillAuto">Auto</button></span></label>` : ''}
     <button class="btn sm danger" type="button" id="riDel">${r.kind === 'human' ? 'Delete joint' : 'Delete part'}</button>`;
   $('#riJn').value = p.jn; $('#riPn').value = p.name;
   const ren = (id, k) => { const el = $(id); el.onchange = () => { const v = el.value.trim().slice(0, 60); if (!v || v === p[k]) return; rigEdit(() => { p[k] = v; }); }; el.onkeydown = e => { if (e.key === 'Enter') el.blur(); e.stopPropagation(); }; };
@@ -7185,6 +7289,15 @@ function rigInspector() {
   $('#riPar').onchange = e => rigEdit(() => { p.parent = e.target.value || null; });
   $('#riUp').onclick = () => rigEdit(r2 => moveOrder(r2, p.id, 1));
   $('#riDn').onclick = () => rigEdit(r2 => moveOrder(r2, p.id, -1));
+  if (p.parent) {
+    const auto = autoFillRadius(r, i), cur = p.fill != null ? p.fill : auto, fl = $('#riFill'), fo = $('#riFillO');
+    fl.value = cur; fo.textContent = r.fill === false ? 'off for this character' : p.fill == null ? `Auto (${auto} px)` : p.fill ? p.fill + ' px' : 'Off';
+    fl.disabled = r.fill === false; $('#riFillAuto').hidden = p.fill == null;
+    const orig = p.fill;
+    fl.oninput = () => { fo.textContent = +fl.value ? fl.value + ' px' : 'Off'; p.fill = +fl.value; rigTouch(r); rigDraw(); }; // live preview
+    fl.onchange = () => { const v = +fl.value; p.fill = orig; rigEdit(() => { rigPart(curRig(), p.id).fill = v; }); };
+    $('#riFillAuto').onclick = () => rigEdit(() => { delete rigPart(curRig(), p.id).fill; });
+  }
   $('#riDel').onclick = () => rigEdit(r2 => removePart(r2, p.id));
   if (typeof rigSwapUI === 'function') rigSwapUI(box, r, p);
 }
@@ -7216,6 +7329,7 @@ $('#rigName').onchange = e => { const v = e.target.value.trim().slice(0, 60); if
 $('#rigName').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); e.stopPropagation(); };
 $('#rigShowParts').onchange = e => { RZ.showParts = e.target.checked; rigDraw(); };
 $('#rigLabels').onchange = e => { RZ.labels = e.target.checked; rigOverlay(); };
+$('#rigFill').onchange = e => { const on = e.target.checked; rigEdit(r => { r.fill = on; }); };
 $('#rigResetPose').onclick = () => { RZ.pose = null; rigUI(); };
 $('#rigSavePose').onclick = () => { const r = curRig(); if (r && RZ.pose) savePoseDialog(null, r, RZ.pose); };
 $('#rigUndo').onclick = () => rigUndo(false); $('#rigRedo').onclick = () => rigUndo(true);
