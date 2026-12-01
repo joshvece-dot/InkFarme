@@ -33,6 +33,52 @@ function saveState(win) {
   try { const b = win.getNormalBounds(); fs.writeFileSync(stateFile(), JSON.stringify({ ...b, maximized: win.isMaximized() })); } catch (e) { }
 }
 
+/* ---------- updates ----------
+   Each GitHub Release made by the workflow carries studio.html (the studio) and manifest.json ({ version, shell }).
+   A newer studio is downloaded and used on the next start; if the desktop shell itself changed (shell number),
+   the matching installer is downloaded and opened instead. */
+const PKG = require('./package.json');
+const SHELL = (PKG.inkframe && PKG.inkframe.shell) || 1, REPO = PKG.inkframe && PKG.inkframe.updateRepo;
+const studioDir = () => path.join(app.getPath('userData'), 'studio');
+const verNum = v => String(v || '0').replace(/^v/, '').split('.').map(n => parseInt(n, 10) || 0);
+const newer = (a, b) => { const x = verNum(a), y = verNum(b); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
+function studioVersion() { try { return fs.readFileSync(path.join(studioDir(), 'version.txt'), 'utf8').trim(); } catch (e) { return null; } }
+function studioPath() { const v = studioVersion(), p = path.join(studioDir(), 'index.html'); return v && newer(v, app.getVersion()) && fs.existsSync(p) ? p : path.join(__dirname, 'app', 'index.html'); }
+const currentVersion = () => { const v = studioVersion(); return v && newer(v, app.getVersion()) ? v : app.getVersion(); };
+async function ghJSON(url) { const r = await fetch(url, { headers: { 'User-Agent': 'Inkframe-Studio', Accept: 'application/vnd.github+json' } }); if (!r.ok) throw new Error(r.status === 404 ? 'No releases found — the repository may be private or has no releases yet' : 'GitHub said ' + r.status); return r.json(); }
+async function download(url, dest) {
+  const r = await fetch(url, { headers: { 'User-Agent': 'Inkframe-Studio', Accept: 'application/octet-stream' } }); if (!r.ok) throw new Error('Download failed (' + r.status + ')');
+  const total = +r.headers.get('content-length') || 0, tmp = dest + '.part', out = fs.createWriteStream(tmp), reader = r.body.getReader(); let got = 0;
+  for (;;) { const { done, value } = await reader.read(); if (done) break; got += value.length; if (!out.write(Buffer.from(value))) await new Promise(res => out.once('drain', res)); if (total && win) win.setProgressBar(got / total); }
+  await new Promise((res, rej) => out.end(err => err ? rej(err) : res())); if (win) win.setProgressBar(-1); await fsp.rename(tmp, dest); return dest;
+}
+let checking = false;
+async function checkForUpdates(manual) {
+  if (checking) return; if (!REPO) { if (manual) dialog.showMessageBox(win, { type: 'info', message: 'Updates aren’t set up for this build', detail: 'Build the app with the GitHub workflow to turn on update checks.' }); return; }
+  checking = true;
+  try {
+    const rel = await ghJSON(`https://api.github.com/repos/${REPO}/releases/latest`), assets = rel.assets || [];
+    const ver = String(rel.tag_name || '').replace(/^v/, ''), mf = assets.find(a => a.name === 'manifest.json');
+    const man = mf ? await (await fetch(mf.browser_download_url, { headers: { 'User-Agent': 'Inkframe-Studio' } })).json() : { version: ver, shell: SHELL };
+    if (!newer(man.version || ver, currentVersion())) { if (manual) dialog.showMessageBox(win, { type: 'info', message: 'Inkframe Studio is up to date', detail: 'You have version ' + currentVersion() + '.' }); return; }
+    if ((man.shell || 1) > SHELL) { /* the desktop app itself changed: get the installer for this computer */
+      const ext = process.platform === 'darwin' ? '.dmg' : process.platform === 'win32' ? '.exe' : '.AppImage', a = assets.find(x => x.name.endsWith(ext));
+      if (!a) return;
+      const { response } = await dialog.showMessageBox(win, { type: 'info', buttons: ['Download and open', 'Later'], defaultId: 0, cancelId: 1, message: `Inkframe Studio ${man.version} is available`, detail: process.platform === 'darwin' ? 'This update includes a new app. It will download and open — drag Inkframe Studio into Applications and choose Replace.' : 'This update includes a new installer. It will download and start; your projects are kept.' });
+      if (response !== 0) return;
+      const dest = await download(a.browser_download_url, path.join(app.getPath('downloads'), a.name));
+      await shell.openPath(dest); if (process.platform === 'win32') setTimeout(() => app.quit(), 1500);
+      return;
+    }
+    const st = assets.find(x => x.name === 'studio.html'); if (!st) return;
+    await fsp.mkdir(studioDir(), { recursive: true }); await download(st.browser_download_url, path.join(studioDir(), 'index.html'));
+    await fsp.writeFile(path.join(studioDir(), 'version.txt'), String(man.version || ver));
+    const { response } = await dialog.showMessageBox(win, { type: 'info', buttons: ['Restart now', 'Later'], defaultId: 0, cancelId: 1, message: `Inkframe Studio ${man.version || ver} is ready`, detail: 'Restart to use it. Your work is saved automatically. (If you choose Later, it starts next time.)' });
+    if (response === 0) { app.relaunch(); app.exit(0); }
+  } catch (e) { if (manual) dialog.showMessageBox(win, { type: 'warning', message: 'Couldn’t check for updates', detail: String(e.message || e) }); }
+  finally { checking = false; }
+}
+
 let win = null;
 function createWindow() {
   const st = loadState();
@@ -55,7 +101,7 @@ function createWindow() {
   if (st.maximized) win.maximize();
   win.once('ready-to-show', () => win.show());
   win.on('close', () => saveState(win));
-  win.loadFile(path.join(__dirname, 'app', 'index.html'));
+  win.loadFile(studioPath());
 
   /* keep the studio in its window: web links open in the browser, nothing else navigates */
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -85,6 +131,19 @@ ipcMain.handle('fs:readdir', wrap(async p => (await fsp.readdir(resolveSafe(p), 
 ipcMain.handle('fs:stat', wrap(async p => { const s = await fsp.stat(resolveSafe(p)); return { size: s.size, mtimeMs: s.mtimeMs, isFile: s.isFile(), isDirectory: s.isDirectory() }; }));
 ipcMain.handle('fs:exists', wrap(async p => { try { await fsp.access(resolveSafe(p)); return true; } catch (e) { if (/only reads and writes/.test(e.message)) throw e; return false; } }));
 ipcMain.handle('fs:reveal', wrap(async p => { const abs = resolveSafe(p || '~/Documents/Inkframe'); await fsp.mkdir(fs.existsSync(abs) && fs.statSync(abs).isFile() ? path.dirname(abs) : abs, { recursive: true }); if (fs.existsSync(abs) && fs.statSync(abs).isFile()) shell.showItemInFolder(abs); else await shell.openPath(abs); }));
+/* exports: the system Save dialog chooses the name and folder; the app only writes where you picked */
+const prefsFile = () => path.join(app.getPath('userData'), 'prefs.json');
+const getPref = k => { try { return JSON.parse(fs.readFileSync(prefsFile(), 'utf8'))[k]; } catch (e) { return undefined; } };
+const setPref = (k, v) => { let o = {}; try { o = JSON.parse(fs.readFileSync(prefsFile(), 'utf8')); } catch (e) { } o[k] = v; try { fs.mkdirSync(path.dirname(prefsFile()), { recursive: true }); fs.writeFileSync(prefsFile(), JSON.stringify(o)); } catch (e) { } };
+ipcMain.handle('dialog:saveAs', wrap(async (name, data) => {
+  const safe = String(name || 'inkframe-export').replace(/[\\/:*?"<>|]+/g, '').slice(0, 120) || 'inkframe-export', ext = path.extname(safe).slice(1).toLowerCase();
+  let dir = getPref('exportDir'); if (!dir || !fs.existsSync(dir)) { dir = path.join(ROOT(), 'Exports'); fs.mkdirSync(dir, { recursive: true }); }
+  const r = await dialog.showSaveDialog(win, { title: 'Save export', defaultPath: path.join(dir, safe), filters: ext ? [{ name: ext.toUpperCase(), extensions: [ext] }, { name: 'All files', extensions: ['*'] }] : [] });
+  if (r.canceled || !r.filePath) return null;
+  await fsp.writeFile(r.filePath, typeof data === 'string' ? data : Buffer.from(data));
+  setPref('exportDir', path.dirname(r.filePath));
+  return r.filePath;
+}));
 /* macOS needs a menu for Cmd+C/V in text fields; the studio keeps its own shortcuts, so this runs the command directly */
 ipcMain.handle('edit', (_e, cmd) => { const wc = win && win.webContents; if (wc && ['copy', 'cut', 'paste', 'selectAll', 'undo', 'redo'].includes(cmd)) wc[cmd](); });
 
@@ -106,7 +165,8 @@ function buildMenu() {
     { label: 'Developer tools', click: () => win && win.webContents.toggleDevTools() }
   ] });
   t.push({ label: 'Help', submenu: [
-    { label: 'About Inkframe Studio', click: () => dialog.showMessageBox(win, { type: 'info', title: 'Inkframe Studio', message: 'Inkframe Studio ' + app.getVersion(), detail: 'Projects save to Documents/Inkframe and exports to Documents/Inkframe/Exports.' }) }
+    { label: 'Check for updates…', click: () => checkForUpdates(true) },
+    { label: 'About Inkframe Studio', click: () => dialog.showMessageBox(win, { type: 'info', title: 'Inkframe Studio', message: 'Inkframe Studio ' + currentVersion(), detail: 'Projects save to Documents/Inkframe and exports to Documents/Inkframe/Exports.' }) }
   ] });
   Menu.setApplicationMenu(Menu.buildFromTemplate(t));
 }
@@ -117,8 +177,9 @@ else {
   app.whenReady().then(() => {
     app.setAboutPanelOptions && app.setAboutPanelOptions({ applicationName: 'Inkframe Studio', applicationVersion: app.getVersion() });
     buildMenu(); createWindow();
+    if (app.isPackaged) setTimeout(() => checkForUpdates(false), 6000); // quietly look for a newer version after start-up
     app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
   });
   app.on('window-all-closed', () => { if (!isMac) app.quit(); });
 }
-module.exports = { resolveSafe }; // for tests
+module.exports = { resolveSafe, checkForUpdates, studioPath, currentVersion, newer }; // for tests

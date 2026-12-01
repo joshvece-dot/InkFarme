@@ -51,9 +51,20 @@ The app isn't code-signed, so the first launch needs one extra step:
 
 To sign it properly you need an Apple Developer ID / Windows code-signing certificate; electron-builder picks them up from the `CSC_LINK` and `CSC_KEY_PASSWORD` environment variables.
 
-## Updating to a newer Inkframe
+## Updates (automatic)
 
-The whole studio lives in `app/index.html`. On claude.ai open Inkframe → **Get the app** → **Download offline app (.html)**, rename the file to `index.html`, replace `app/index.html`, bump `"version"` in `package.json`, and build again.
+Every time the workflow runs it also publishes a **GitHub Release** named after the version in `package.json` (for example `v1.20.0`), with the installers attached. The installed apps check for a newer release when they start (and from **Help → Check for updates…**):
+
+- **Most updates** only change the studio: the app downloads it quietly and asks to restart. Nothing to reinstall.
+- **When the desktop app itself changes** (I'll tell you when — `main.js` or `preload.js` change and the `"shell"` number in `package.json` goes up), the app downloads the new installer and opens it. On Mac, drag it into Applications and choose Replace; on Windows the installer runs and keeps your projects.
+
+To publish an update:
+
+1. Replace `app/index.html` with the new studio file (and any other files I mention).
+2. Raise `"version"` in `package.json` (e.g. `1.20.0` → `1.21.0`).
+3. **Actions → Build Inkframe Studio → Run workflow.** When it finishes, a new Release appears and every installed copy picks it up next time it opens.
+
+**The repository must be public** for the apps to see its releases (GitHub hides private releases from apps without a login). The app code contains nothing secret, but if you want the repo private, keep a second public repo just for releases, or update by installing the new installer by hand as before.
 
 ## What's inside
 
@@ -63,4 +74,4 @@ The whole studio lives in `app/index.html`. On claude.ai open Inkframe → **Get
 | `main.js` | Window, menu, and the file bridge fenced to Documents/Inkframe |
 | `preload.js` | Connects the studio's Save/Open/Export to that folder; Mac copy/paste in text fields |
 | `build/icon.png` | App icon (converted for each platform during the build) |
-| `.github/workflows/build.yml` | Builds all three installers on GitHub |
+| `.github/workflows/build.yml` | Builds all three installers on GitHub and publishes a Release for updates |

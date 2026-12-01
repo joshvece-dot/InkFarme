@@ -17,6 +17,7 @@ contextBridge.exposeInMainWorld('inkframeDesktop', {
     exists: p => call('fs:exists', p),
     reveal: p => call('fs:reveal', p)
   },
+  saveAs: (name, data) => call('dialog:saveAs', name, toPlain(data)),
   permissions: { state: async () => 'granted', request: async names => Object.fromEntries((names || []).map(n => [n, 'granted'])) },
   app: { dock: { setIcon: async () => { } } },
   install: { state: async () => 'installed', request: async () => 'installed' }

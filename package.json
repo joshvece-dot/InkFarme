@@ -1,8 +1,8 @@
 {
   "name": "inkframe-studio",
   "productName": "Inkframe Studio",
-  "version": "1.18.4",
-  "description": "Storyboards, animation and free drawing — desktop app",
+  "version": "1.20.0",
+  "description": "Storyboards, animation and free drawing \u2014 desktop app",
   "main": "main.js",
   "author": "Inkframe Studio",
   "license": "UNLICENSED",
@@ -22,16 +22,60 @@
     "appId": "studio.inkframe.app",
     "productName": "Inkframe Studio",
     "copyright": "Inkframe Studio",
-    "directories": { "output": "dist", "buildResources": "build" },
-    "files": ["main.js", "preload.js", "app/**/*", "build/icon.png"],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "app/**/*",
+      "build/icon.png",
+      "package.json"
+    ],
     "mac": {
       "category": "public.app-category.graphics-design",
-      "target": [{ "target": "dmg", "arch": ["universal"] }],
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "universal"
+          ]
+        }
+      ],
       "icon": "build/icon.png"
     },
-    "dmg": { "title": "Inkframe Studio" },
-    "win": { "target": [{ "target": "nsis", "arch": ["x64", "arm64"] }], "icon": "build/icon.png" },
-    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "createDesktopShortcut": true, "shortcutName": "Inkframe Studio" },
-    "linux": { "target": ["AppImage"], "category": "Graphics", "icon": "build/icon.png" }
+    "dmg": {
+      "title": "Inkframe Studio"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Inkframe Studio"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Graphics",
+      "icon": "build/icon.png"
+    }
+  },
+  "inkframe": {
+    "shell": 2,
+    "updateRepo": ""
   }
 }
