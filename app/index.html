@@ -892,6 +892,24 @@ button.font-btn{width:150px;text-align:left;overflow:hidden;white-space:nowrap;t
 .font-pop button[aria-selected=true]{box-shadow:inset 3px 0 0 var(--accent)}
 .kf-pair{display:inline-flex;flex:none}.kf-pair .btn{border-radius:0}.kf-pair .btn:first-child{border-radius:7px 0 0 7px}.kf-pair .btn:last-child{border-radius:0 7px 7px 0;margin-left:-1px}
 
+.sl input.kval{width:100%;min-width:0;height:26px;min-height:26px!important;padding:0 4px;text-align:right;font-variant-numeric:tabular-nums;font-size:12px;border:1px solid transparent;border-radius:6px;background:transparent;color:var(--ink);-moz-appearance:textfield}
+.sl input.kval:hover{border-color:var(--line)}.sl input.kval:focus{border-color:var(--accent);background:var(--well,var(--panel));outline:none}
+.sl input.kval::-webkit-inner-spin-button,.sl input.kval::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+#paneKeys .sl,.side .sl:has(.kval){grid-template-columns:78px minmax(0,1fr) 58px}
+
+.layer.dragging{position:relative;z-index:5;opacity:.92;box-shadow:0 8px 22px rgba(0,0,0,.35);transition:none;cursor:grabbing}
+#layerList.reordering .layer{cursor:grabbing}
+.layer-drop{position:fixed;height:3px;border-radius:2px;background:var(--accent);z-index:300;pointer-events:none;box-shadow:0 0 0 2px rgba(229,72,45,.25)}
+
+#tlGrid .tl-cell.cel{cursor:grab}
+#tlGrid.cel-dragging,#tlGrid.cel-dragging .tl-cell{cursor:grabbing}
+#tlGrid.cel-dragging.copying,#tlGrid.cel-dragging.copying .tl-cell{cursor:copy}
+#tlGrid .tl-cell.dragsrc::before{opacity:.3}
+#tlGrid .tl-cell.drop{box-shadow:inset 0 0 0 2px var(--accent);background:var(--sel)}
+#tlGrid .tl-cell.drop::before{content:'';position:absolute;left:50%;top:50%;width:12px;height:12px;margin:-6px 0 0 -6px;border-radius:50%;background:#fff;opacity:.8;pointer-events:none}
+#tlGrid .tl-cell.drop-no{box-shadow:inset 0 0 0 2px #d23b22;background:rgba(210,59,34,.15)}
+#tlGrid .tl-cell{position:relative}
+
 </style>
 
 </head>
@@ -1129,8 +1147,9 @@ button.font-btn{width:150px;text-align:left;overflow:hidden;white-space:nowrap;t
       <button type="button" data-a="copy" data-need title="Copy (Ctrl/⌘ C)">Copy</button>
       <button type="button" data-a="cut" data-need title="Cut (Ctrl/⌘ X)">Cut</button>
       <button type="button" data-a="paste" id="selPaste" title="Paste on a new layer (Ctrl/⌘ V)">Paste</button>
-      <button type="button" data-a="del" data-need title="Delete (Delete key)">Delete</button>
-      <button type="button" data-a="fill" data-need title="Fill with the current color">Fill</button>
+      <button type="button" data-a="del" data-need title="Erase everything inside (Delete key)">Erase</button>
+      <button type="button" data-a="fill" data-need title="Fill the whole area with the current color">Fill</button>
+      <button type="button" data-a="recolor" data-need title="Repaint what is drawn inside in the current color, keeping its shading and soft edges">Recolor</button>
       <button type="button" data-a="layer" data-need title="Copy to a new layer (Ctrl/⌘ J)">New layer</button>
       <button type="button" data-a="anim" id="selAnim" data-need title="Move to its own layer and keyframe it">Animate</button>
       <span class="sb-sep"></span>
@@ -1196,11 +1215,11 @@ button.font-btn{width:150px;text-align:left;overflow:hidden;white-space:nowrap;t
 
       <section class="pane" data-pane="keys">
         <p class="hint">Move, scale, rotate or fade the whole layer over time. Changing a value sets a keyframe on <strong id="keyFrameLbl">frame 1</strong>. The Transform tool (K) drags the layer directly; Shift scales, Alt rotates.</p>
-        <div class="sl"><label for="kX">X</label><input type="range" id="kX" min="-1500" max="1500" data-k="x"><output></output></div>
-        <div class="sl"><label for="kY">Y</label><input type="range" id="kY" min="-1500" max="1500" data-k="y"><output></output></div>
-        <div class="sl"><label for="kS">Scale %</label><input type="range" id="kS" min="5" max="400" data-k="s"><output></output></div>
-        <div class="sl"><label for="kR">Rotate °</label><input type="range" id="kR" min="-360" max="360" data-k="r"><output></output></div>
-        <div class="sl"><label for="kO">Opacity %</label><input type="range" id="kO" min="0" max="100" data-k="o"><output></output></div>
+        <div class="sl"><label for="kX">X</label><input type="range" id="kX" min="-1500" max="1500" data-k="x"><input type="number" class="kval" data-kv="x" step="1" aria-label="Type a value"></div>
+        <div class="sl"><label for="kY">Y</label><input type="range" id="kY" min="-1500" max="1500" data-k="y"><input type="number" class="kval" data-kv="y" step="1" aria-label="Type a value"></div>
+        <div class="sl"><label for="kS">Scale %</label><input type="range" id="kS" min="5" max="400" data-k="s"><input type="number" class="kval" data-kv="s" step="1" aria-label="Type a value"></div>
+        <div class="sl"><label for="kR">Rotate °</label><input type="range" id="kR" min="-360" max="360" data-k="r"><input type="number" class="kval" data-kv="r" step="1" aria-label="Type a value"></div>
+        <div class="sl"><label for="kO">Opacity %</label><input type="range" id="kO" min="0" max="100" data-k="o"><input type="number" class="kval" data-kv="o" step="1" aria-label="Type a value"></div>
         <div class="field"><label for="kEase">Easing out of this key</label><select id="kEase"><option value="linear">Linear</option><option value="inout">Ease in-out</option><option value="in">Ease in</option><option value="out">Ease out</option><option value="back">Overshoot</option><option value="bounce">Bounce</option><option value="step">Hold (step)</option><option value="custom">Custom curve</option></select></div>
         <div class="row-btns"><button class="btn sm" id="kAdd" type="button">Set key here</button><button class="btn sm danger" id="kDel" type="button">Delete key</button><button class="btn sm" id="kClear" type="button">Clear all keys</button></div>
         <h4>Keys on this layer</h4>
@@ -1334,7 +1353,7 @@ button.font-btn{width:150px;text-align:left;overflow:hidden;white-space:nowrap;t
 <script>
 /* Inkframe core: model, rendering, undo, persistence */
 'use strict';
-const APP_VERSION = '1.18.0', APP_BUILD = '2026.11.30.22';
+const APP_VERSION = '1.18.4', APP_BUILD = '2026.11.30.26';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -2974,6 +2993,14 @@ function fillSel() {
   const before = cloneCanvas(c.c), t = cloneCanvas(S.sel.m), tx = t.getContext('2d'); tx.globalCompositeOperation = 'source-in'; tx.fillStyle = S.color; tx.fillRect(0, 0, t.width, t.height);
   c.c.getContext('2d').drawImage(t, 0, 0); pixelUndo(c, before); afterDraw();
 }
+function recolorSel() {
+  if (!needSel()) return; const L = L_(); if (!canEdit(L)) return; const c = selCel(false); if (!c) return toast('Nothing drawn here to recolor');
+  const before = cloneCanvas(c.c), t = cloneCanvas(c.c), tx = t.getContext('2d');
+  tx.globalCompositeOperation = 'destination-in'; tx.drawImage(S.sel.m, 0, 0);          // what is drawn inside the selection
+  tx.globalCompositeOperation = 'source-in'; tx.fillStyle = S.color; tx.fillRect(0, 0, t.width, t.height); // same alpha, new color
+  const x = c.c.getContext('2d'); x.save(); x.globalCompositeOperation = 'destination-out'; x.drawImage(S.sel.m, 0, 0); x.restore();
+  x.drawImage(t, 0, 0); pixelUndo(c, before); afterDraw(); toast('Recolored');
+}
 function pasteClip() {
   if (!S.clip) return toast('Nothing copied yet');
   const P = S.P, f = F_(), clip = S.clip;
@@ -3038,7 +3065,7 @@ function updateSelBox() {
 }
 function updateSelUI() {
   const bar = $('#selBar'); if (!bar) return;
-  if (S.sel && S.P && S.sel.lid && S.sel.lid !== L_().id && !S.float) { S.sel = null; render(); }
+  if (S.sel && S.P && S.sel.lid && S.sel.lid !== L_().id && !S.float) { S.sel.lid = L_().id; render(); } // like Photoshop, the selected area carries over to the layer you switch to
   const on = !!S.P && S.tool === 'select';
   bar.hidden = !on;
   if (on) {
@@ -3053,7 +3080,7 @@ function updateSelUI() {
 $('#selBar').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.mode) { S.selMode = b.dataset.mode; updateSelUI(); return; }
-  ({ copy: () => copySel(), cut: cutSel, paste: pasteClip, del: deleteSel, layer: () => { if (selToLayer(true)) { selectContent(); toast('Copied to a new layer'); } }, anim: animateSel, fill: fillSel, all: selectContent, inv: invertSel, none: deselect })[b.dataset.a]?.();
+  ({ copy: () => copySel(), cut: cutSel, paste: pasteClip, del: deleteSel, layer: () => { if (selToLayer(true)) { selectContent(); toast('Copied to a new layer'); } }, anim: animateSel, fill: fillSel, recolor: recolorSel, all: selectContent, inv: invertSel, none: deselect })[b.dataset.a]?.();
 });
 
 </script>
@@ -3167,7 +3194,7 @@ function commitPaint(cel, L, sc, o) {
 const SHORTCUTS = [
   ['Tools', [['B', 'Brush'], ['E', 'Eraser'], ['G', 'Fill'], ['I', 'Eyedropper'], ['Alt + click', 'Pick a color while using brush, fill or shapes'], ['U', 'Shapes: rectangle, ellipse, line, arrow'], ['T', 'Text'], ['A', 'Object: pick drawn strokes, shapes, fills and text'], ['V', 'Move the layer’s drawing'], ['S', 'Select: drag to lasso, click an item'], ['K', 'Transform and keyframe the layer (Animation)'], ['C', 'Clone stamp (Alt-click sets the source)'], ['Y', 'Dodge / burn'], ['Shift + G', 'Gradient'], ['H', 'Pan tool'], ['Space + drag', 'Pan (Storyboard and Free Draw)']]],
   ['Brush and color', [['[ / ]', 'Smaller / larger brush'], ['X', 'Swap foreground and background color'], ['D', 'Black and white'], ['Shift + drag', 'Shapes: square, circle or 45° line'], ['Shift + drag', 'Transform tool: scale the layer'], ['Alt + drag', 'Transform tool: rotate the layer']]],
-  ['Panels and frames', [[', or ←', 'Previous panel or frame'], ['. or →', 'Next panel or frame'], ['Home / End', 'First / last'], ['N', 'New panel (Storyboard) · blank drawing (Animation)'], ['Space', 'Play / stop (Animation)'], ['Enter', 'Confirm: the dialog’s main button, picked objects, selected keys'], ['O', 'Onion skin on / off (Animation)']]],
+  ['Panels and frames', [[', or ←', 'Previous panel or frame'], ['. or →', 'Next panel or frame'], ['Home / End', 'First / last'], ['N', 'New panel (Storyboard) · blank drawing (Animation)'], ['Space', 'Play / stop (Animation)'], ['Enter', 'Confirm: the dialog’s main button, picked objects, selected keys'], ['O', 'Onion skin on / off (Animation)'], ['Drag a drawing’s dot in the timeline', 'Move it to another frame (Alt + drag copies it)']]],
   ['Scenes', [['Alt + ]', 'Next scene'], ['Alt + [', 'Previous scene']]],
   ['Keyframes window', [['Click / Shift-click a key', 'Select / add to the selection'], ['Drag on empty space', 'Box-select keys'], ['Drag a selected key', 'Move all selected keys'], [`${MOD} C / X / V`, 'Copy / cut / paste keys (pastes at the playhead)'], ['Delete', 'Delete selected keys'], ['▸ next to a character', 'Show each joint as its own row'], ['Double-click a row', 'Add a key there']]],
   ['Rigging', [['F3', 'Open Rigging (F2 or F3 inside it returns to Layout)'], ['J', 'Place joints (Human)'], ['C', 'Cut out a part (Custom)'], ['K', 'Add joint between parts (Custom)'], ['V', 'Move joints / select parts'], ['L', 'Assign area to the selected part'], ['P', 'Test pose'], ['H or hold Space', 'Pan (scroll zooms)'], ['Delete', 'Delete the selected joint or part'], [`${MOD} Z`, 'Undo in Rigging']]],
@@ -3274,6 +3301,7 @@ const GUIDE = [
     <ul class="g-list">
       <li><b>Blank</b> (N) — start a new drawing on this layer at this frame.</li>
       <li><b>Copy here</b> — copy the held drawing onto this frame so you can change it.</li>
+      <li><b>Drag a dot</b> along its row in the timeline to move that drawing to another frame; its hold follows it. Alt-drag leaves the original and drops a copy.</li>
       <li><b>Remove</b> — delete this frame’s own drawing so the previous one holds again.</li>
       <li><b>+ Frame</b> extends time; <b>Duplicate</b> copies the whole frame; <b>Delete</b> removes it.</li>
     </ul>
@@ -3320,7 +3348,7 @@ const GUIDE = [
       <li>Hold <b>Shift</b> (or choose <b>Add</b> in the bar) to select several items; <b>Alt</b> or <b>Subtract</b> removes from the selection.</li>
       <li><b>Drag inside</b> the selection to move it, <b>Alt-drag</b> to move a copy, drag a <b>corner</b> to resize, or nudge with the arrow keys.</li>
     </ul>
-    <p>The bar at the top of the canvas has <b>Copy</b>, <b>Cut</b>, <b>Paste</b> (onto a new layer), <b>Delete</b>, <b>Fill</b>, <b>New layer</b>, <b>All</b>, <b>Invert</b> and <b>Deselect</b>. In Animation projects, <b>Animate</b> moves the selection onto its own layer with a keyframe on this frame; go to a later frame and drag it with the Transform tool to make it move.</p>`],
+    <p>The bar at the top of the canvas has <b>Copy</b>, <b>Cut</b>, <b>Paste</b> (onto a new layer), <b>Erase</b>, <b>Fill</b> (the whole area), <b>Recolor</b> (repaint what is drawn inside in the current color, keeping soft edges), <b>New layer</b>, <b>All</b>, <b>Invert</b> and <b>Deselect</b>. In Animation projects, <b>Animate</b> moves the selection onto its own layer with a keyframe on this frame; go to a later frame and drag it with the Transform tool to make it move.</p>`],
   ['import', 'Importing photos', `
     <p>Use the <b>Import</b> button in the toolbar, or drop or paste an image onto the canvas. A window offers four ways to bring it in, each onto a new layer:</p>
     <ul class="g-list">
@@ -3584,7 +3612,7 @@ function setTool(t) {
   $$('#tools [data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === t));
   stage.classList.toggle('hand', t === 'hand');
   syncBrushUI(); toolOptions(); updateSelUI(); if (typeof syncOptBar === 'function') syncOptBar(); if (typeof syncObjUI === 'function') syncObjUI(); render();
-  const hints = { object: 'Click a stroke, shape, fill or text to pick it; Shift-click or drag a box for more. Drag to move, corners to scale, the round handle to rotate.', gradient: 'Drag to lay a gradient. Shift snaps the angle. Stays inside a selection if there is one.', clone: 'Alt-click to pick the source, then paint to copy it.', tone: 'Paint to lighten (dodge) or darken (burn). Opacity sets the strength.', select: 'Drag around things to select them, or click an item. Shift adds, Alt subtracts. Drag inside to move, corners to resize.', brush: '', eraser: '', fill: 'Click an area to fill it. By default it sees this layer and the ones below, never layers above.', picker: 'Click to pick a color.', shape: 'Drag to draw. Shift keeps it square or straight.', text: 'Click where the text should start.', move: 'Drag to move this layer’s drawing.', transform: 'Drag to move the layer and set a keyframe. Shift-drag scales, Alt-drag rotates.', hand: 'Drag to pan. Ctrl + scroll zooms.' };
+  const hints = { object: 'Click a stroke, shape, fill or text to pick it; Shift-click or drag a box for more. Drag to move, corners to scale, the round handle to rotate.', gradient: 'Drag to lay a gradient. Shift snaps the angle. Stays inside a selection if there is one.', clone: 'Alt-click to pick the source, then paint to copy it.', tone: 'Paint to lighten (dodge) or darken (burn). Opacity sets the strength.', select: 'Drag around an area to select it (or click an item). Then Erase, Fill, Recolor, Copy or Cut from the bar, or paint and erase with any brush — it stays inside. Shift adds, Alt subtracts; drag inside to move, corners to resize.', brush: '', eraser: '', fill: 'Click an area to fill it. By default it sees this layer and the ones below, never layers above.', picker: 'Click to pick a color.', shape: 'Drag to draw. Shift keeps it square or straight.', text: 'Click where the text should start.', move: 'Drag to move this layer’s drawing.', transform: 'Drag to move the layer and set a keyframe. Shift-drag scales, Alt-drag rotates.', hand: 'Drag to pan. Ctrl + scroll zooms.' };
   $('#stageHint').textContent = hints[t] || '';
 }
 function toolOptions() {
@@ -4093,6 +4121,49 @@ $('#layDel').onclick = () => {
   snapshotUndo('del layer', () => { S.P.layers.splice(S.li, 1); S.li = clamp(S.li - 1, 0, S.P.layers.length - 1); });
   afterChange(true); toast('Layer deleted — Ctrl+Z to undo');
 };
+/* drag a layer row up or down to reorder (the list shows the top layer first) */
+function moveLayerTo(from, to) {
+  const n = S.P.layers.length; to = clamp(to, 0, n - 1); if (from === to) return;
+  snapshotUndo('Move layer', () => { const a = S.P.layers, [L] = a.splice(from, 1); a.splice(to, 0, L); S.li = to; });
+  afterChange(true); toast(`Moved “${S.P.layers[to].name}”`);
+}
+{
+  const list = $('#layerList'); let drag = null;
+  list.addEventListener('pointerdown', e => {
+    const row = e.target.closest('.layer'); if (!row || e.button !== 0 || e.target.closest('button, input')) return;
+    drag = { row, from: +row.dataset.i, y0: e.clientY, id: e.pointerId, on: false };
+  });
+  const targetAt = y => { /* index the layer would take if dropped at y, plus where to draw the drop line */
+    const rows = $$('.layer', list); if (!rows.length) return null;
+    for (const r of rows) { const b = r.getBoundingClientRect(); if (y < b.top + b.height / 2) return { gap: +r.dataset.i + 1, line: b.top }; }
+    const b = rows[rows.length - 1].getBoundingClientRect(); return { gap: 0, line: b.bottom };
+  };
+  window.addEventListener('pointermove', e => {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (!drag.on) {
+      if (Math.abs(e.clientY - drag.y0) < 5) return;
+      drag.on = true; drag.row.classList.add('dragging'); list.classList.add('reordering'); try { list.setPointerCapture(e.pointerId); } catch (err) { }
+      drag.line = document.createElement('div'); drag.line.className = 'layer-drop'; document.body.append(drag.line);
+    }
+    e.preventDefault();
+    const t = targetAt(e.clientY), lb = list.getBoundingClientRect(); if (!t) return;
+    drag.gap = t.gap; Object.assign(drag.line.style, { top: (t.line - 1) + 'px', left: lb.left + 4 + 'px', width: lb.width - 8 + 'px' });
+    drag.row.style.transform = `translateY(${e.clientY - drag.y0}px)`;
+    const sc = list.closest('.dock-scroll, .layers-panel, .dock') || list; const sb = sc.getBoundingClientRect(); // scroll near the edges
+    if (e.clientY < sb.top + 24) sc.scrollTop -= 8; else if (e.clientY > sb.bottom - 24) sc.scrollTop += 8;
+  });
+  const end = e => {
+    if (!drag || (e && e.pointerId !== drag.id)) return; const d = drag; drag = null;
+    if (!d.on) return;
+    d.row.classList.remove('dragging'); d.row.style.transform = ''; list.classList.remove('reordering'); d.line && d.line.remove();
+    layerClick = { i: -1, t: 0 }; const eat = ev => { ev.stopPropagation(); ev.preventDefault(); }; // the drop is not a click
+    list.addEventListener('click', eat, true); setTimeout(() => list.removeEventListener('click', eat, true), 0);
+    if (d.gap == null) return;
+    const to = d.gap > d.from ? d.gap - 1 : d.gap; // the gap is counted with the dragged layer still in place
+    if (to !== d.from) moveLayerTo(d.from, to); else buildLayers();
+  };
+  window.addEventListener('pointerup', end); window.addEventListener('pointercancel', end);
+}
 $('#layUp').onclick = () => { const i = S.li; if (i >= S.P.layers.length - 1) return; snapshotUndo('up', () => { const a = S.P.layers; [a[i], a[i + 1]] = [a[i + 1], a[i]]; S.li = i + 1; }); afterChange(true); };
 $('#layDown').onclick = () => { const i = S.li; if (i <= 0) return; snapshotUndo('down', () => { const a = S.P.layers; [a[i], a[i - 1]] = [a[i - 1], a[i]]; S.li = i - 1; }); afterChange(true); };
 $('#layMerge').onclick = () => {
@@ -4307,6 +4378,23 @@ $$('[data-k]').forEach(inp => {
     buildTimeline(); buildLayers();
   });
 });
+/* typed values: Enter or leaving the box sets a keyframe; Escape puts the old value back. Values can go past the slider's range. */
+$$('.kval').forEach(box => {
+  const lim = { s: [1, 5000], o: [0, 100] }[box.dataset.kv];
+  const apply = () => {
+    const L = L_(), k = box.dataset.kv; let v = parseFloat(box.value); if (!isFinite(v) || !canEdit(L)) { syncKeys(); return; }
+    if (lim) v = clamp(v, lim[0], lim[1]);
+    const cur = Object.assign({}, KDEF, tfAt(L, S.fi) || {}), old = k === 's' || k === 'o' ? cur[k] * 100 : cur[k];
+    if (box.value === box.dataset.v0 || Math.abs(v - old) < 1e-6) { syncKeys(); return; }
+    const had = L.keys.some(q => q.f === S.fi);
+    keyOp(L2 => { if (typeof ensureBaseKey === 'function') ensureBaseKey(L2); setKey(L2, S.fi, { [k]: k === 's' || k === 'o' ? v / 100 : v }); });
+    if (!had) toast(`Keyframe added on frame ${S.fi + 1}`);
+    render(); if (typeof animSync === 'function') animSync(true);
+  };
+  box.addEventListener('focus', () => { box.dataset.v0 = box.value; box.select(); });
+  box.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); box.blur(); } if (e.key === 'Escape') { e.preventDefault(); box.dataset.cancel = '1'; box.blur(); } });
+  box.addEventListener('blur', () => { if (box.dataset.cancel) { delete box.dataset.cancel; syncKeys(); return; } apply(); });
+});
 function keyOp(fn) { const L = L_(), before = L.keys.map(k => ({ ...k })); fn(L); const after = L.keys.map(k => ({ ...k })); pushUndo({ undo: () => { L.keys = before.map(k => ({ ...k })); }, redo: () => { L.keys = after.map(k => ({ ...k })); } }); afterChange(true); }
 $('#kEase').onchange = e => keyOp(L => { setKey(L, S.fi, {}).ease = e.target.value; });
 $('#kAdd').onclick = () => keyOp(L => setKey(L, S.fi, {}));
@@ -4316,9 +4404,9 @@ function syncKeys() {
   if (!S.P || S.P.type !== 'animation') return;
   const L = L_(), t = Object.assign({}, KDEF, tfAt(L, S.fi) || {}), W = S.P.w, H = S.P.h;
   $('#kX').min = -W; $('#kX').max = W; $('#kY').min = -H; $('#kY').max = H;
-  const set = (id, v, txt) => { const el = $(id); if (document.activeElement !== el) el.value = v; el.nextElementSibling.textContent = txt; };
-  set('#kX', Math.round(t.x), Math.round(t.x)); set('#kY', Math.round(t.y), Math.round(t.y));
-  set('#kS', Math.round(t.s * 100), Math.round(t.s * 100)); set('#kR', Math.round(t.r), Math.round(t.r) + '°'); set('#kO', Math.round(t.o * 100), Math.round(t.o * 100));
+  const set = (id, v) => { const el = $(id), box = el.nextElementSibling; if (document.activeElement !== el) el.value = v; if (document.activeElement !== box) box.value = v; };
+  set('#kX', Math.round(t.x)); set('#kY', Math.round(t.y));
+  set('#kS', Math.round(t.s * 100)); set('#kR', Math.round(t.r * 10) / 10); set('#kO', Math.round(t.o * 100));
   const k = L.keys.find(k => k.f === S.fi);
   $('#kEase').value = k ? k.ease : 'inout';
   $('#keyFrameLbl').textContent = 'frame ' + (S.fi + 1);
@@ -4437,6 +4525,7 @@ function buildTimeline() {
     const row = cell.parentNode;
     if (row.dataset.l != null) { S.li = +row.dataset.l; }
     goFrame(+cell.dataset.f);
+    if (row.dataset.l != null && cell.classList.contains('cel') && e.button === 0) celDragStart(e, +row.dataset.l, +cell.dataset.f);
     if (row.id === 'tlRuler') {
       const mv = ev => { const r = grid.getBoundingClientRect(); goFrame(clamp(Math.floor((ev.clientX - r.left) / 20), 0, S.P.frames.length - 1)); };
       const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); };
@@ -4444,6 +4533,34 @@ function buildTimeline() {
     }
   };
   updateTimelineSel();
+}
+/* drag a drawing's dot along its row to move it to another frame (Alt-drag copies it) */
+function celDragStart(e, li, from) {
+  const P = S.P, L = P.layers[li], grid = $('#tlGrid'), x0 = e.clientX, y0 = e.clientY; let on = false, to = from, ok = true;
+  const rowEl = () => $(`#tlGrid .tl-row[data-l="${li}"]`), cellAt = f => rowEl() && rowEl().children[f];
+  const mark = () => { $$('#tlGrid .tl-cell.drop, #tlGrid .tl-cell.drop-no, #tlGrid .tl-cell.dragsrc').forEach(c => c.classList.remove('drop', 'drop-no', 'dragsrc')); if (!on) return; cellAt(from)?.classList.add('dragsrc'); cellAt(to)?.classList.add(ok ? 'drop' : 'drop-no'); };
+  const mv = ev => {
+    if (!on) { if (Math.hypot(ev.clientX - x0, ev.clientY - y0) < 4) return; if (!canEdit(L)) { cleanup(); return; } on = true; grid.classList.add('cel-dragging'); }
+    const r = grid.getBoundingClientRect(); to = clamp(Math.floor((ev.clientX - r.left) / 20), 0, P.frames.length - 1);
+    ok = to === from || !L.cels[P.frames[to].id]; grid.classList.toggle('copying', ev.altKey); mark();
+    const sc = grid.closest('.tl-scroll, .timeline, .bottom') || grid.parentNode, sb = sc.getBoundingClientRect(); // scroll near the edges
+    if (ev.clientX > sb.right - 30) sc.scrollLeft += 12; else if (ev.clientX < sb.left + 30) sc.scrollLeft -= 12;
+  };
+  const cleanup = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); grid.classList.remove('cel-dragging', 'copying'); on = false; mark(); };
+  const up = ev => {
+    const was = on; cleanup(); if (!was || to === from) return;
+    if (!ok) { toast(`Frame ${to + 1} already has a drawing on “${L.name}” — move or remove that one first`); return; }
+    const copy = ev.altKey, fid = P.frames[from].id, tid = P.frames[to].id;
+    snapshotUndo(copy ? 'Copy drawing' : 'Move drawing', () => {
+      const c = { ...L.cels }, src = c[fid];
+      c[tid] = copy ? (typeof cloneCel === 'function' ? cloneCel(src) : { c: cloneCanvas(src.c) }) : src;
+      if (!copy) delete c[fid];
+      L.cels = c;
+    });
+    S.li = li; S.fi = to; afterChange(true);
+    toast(`${copy ? 'Copied' : 'Moved'} the drawing to frame ${to + 1}`);
+  };
+  window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
 }
 function updateTimelineSel() {
   if (typeof animSync === 'function' && S.P && S.P.type === 'animation') animSync(false);
@@ -6584,7 +6701,7 @@ function moveOrder(r, id, d) {
   [r.parts[i], r.parts[j]] = [r.parts[j], r.parts[i]];
   const a = i + 1, b = j + 1, m = r.map; for (let k = 0; k < m.length; k++) { if (m[k] === a) m[k] = b; else if (m[k] === b) m[k] = a; }
 }
-function lassoMask(r, pts) {
+function rigLassoMask(r, pts) {
   const c = mkCanvas(r.w, r.h), x = c.getContext('2d'); x.fillStyle = '#000'; x.beginPath(); pts.forEach((q, i) => i ? x.lineTo(q.x, q.y) : x.moveTo(q.x, q.y)); x.closePath(); x.fill();
   return x.getImageData(0, 0, r.w, r.h).data;
 }
@@ -6647,7 +6764,7 @@ $('#rigStage').addEventListener('pointerup', () => {
   if (g.mode === 'lasso') {
     const pts = RZ.lasso; RZ.lasso = null;
     if (pts.length < 3) { rigOverlay(); if (RZ.tool === 'cut') { const hi = rigHit(r, null, pts[0]); RZ.sel = hi >= 0 ? r.parts[hi].id : null; rigUI(); } return; }
-    const m = lassoMask(r, pts), d = rigSrcData(r).data; let n = 0;
+    const m = rigLassoMask(r, pts), d = rigSrcData(r).data; let n = 0;
     for (let i = 0; i < r.map.length; i++) if (m[i * 4 + 3] > 127 && d[i * 4 + 3] >= 6) n++;
     if (!n) { toast('Nothing drawn inside that shape'); rigOverlay(); return; }
     if (RZ.tool === 'cut') {
@@ -7172,7 +7289,7 @@ function canvasMenu(e) {
   const objs = S.tool === 'object' && selObjs().length, has = canvasHasSel();
   const items = [...clipItems(has, objs ? 'objects' : S.sel ? 'selection' : '')];
   if (objs) items.push(['Duplicate', () => $('#obDup').click(), ''], ['Delete', () => deleteObjs(), 'Del'], ['-'], ['Bring to front', () => $('#obFront').click()], ['Send to back', () => $('#obBack').click()], ['Flatten into pixels', () => $('#obFlat').click()]);
-  else if (S.sel) items.push(['Delete', () => deleteSel(), 'Del'], ['Layer via copy', () => { if (selToLayer(true)) selectContent(); }, MK('J')], ['Deselect', () => deselect(), MK('D')]);
+  else if (S.sel) items.push(['Erase', () => deleteSel(), 'Del'], ['Fill with color', () => fillSel()], ['Recolor', () => recolorSel()], ['Layer via copy', () => { if (selToLayer(true)) selectContent(); }, MK('J')], ['Deselect', () => deselect(), MK('D')]);
   items.push(['-'], ['Select all', () => { if (S.tool !== 'select') setTool('select'); selectContent(); }, MK('A')], ['-'], ['Undo', () => undo(), MK('Z'), !U.stack.length], ['Redo', () => redo(), MK('Shift Z'), !U.redo.length]);
   const L = L_(); if (L && L.rig) items.push(['-'], ['Edit character rig', () => setWorkspace('rig')], ['Reset pose on this frame', () => $('#roResetAll').click()]);
   ctxMenu(items, e);
