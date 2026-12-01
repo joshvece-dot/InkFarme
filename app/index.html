@@ -6432,7 +6432,7 @@ function crvDraw() {
 function animAfterChange() { if (!S.P) return; if (S.P.type !== 'animation') { $('#editor').dataset.ws = 'draw'; S.ws = 'draw'; } animSync(true); }
 
 /* ================= VERSION ================= */
-{ const v = `Inkframe Studio ${APP_VERSION} · build ${APP_BUILD}${window.inkframeDesktop ? ' · desktop app' : OFFLINE ? ' · offline' : ''}`; $('#stVer').textContent = `v${APP_VERSION}`; $('#stVer').title = v; $('#landVer').textContent = v; }
+{ const v = `Inkframe Studio ${APP_VERSION}${window.inkframeDesktop ? ' · desktop app' : OFFLINE ? ' · offline' : ''}`; $('#stVer').textContent = `v${APP_VERSION}`; $('#stVer').title = v; $('#landVer').textContent = v; }
 
 </script>
 <script>
