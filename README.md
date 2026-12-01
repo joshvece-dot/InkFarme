@@ -1,0 +1,66 @@
+# Inkframe Studio — desktop app
+
+This folder builds Inkframe Studio as a normal installable app:
+
+- **Mac:** `.dmg` (universal, Apple silicon + Intel)
+- **Windows:** `.exe` installer (x64 + ARM)
+- **Linux:** `.AppImage`
+
+The app opens in its own window, works fully offline, and saves projects to **Documents/Inkframe** and exports to **Documents/Inkframe/Exports**. It can only read and write inside that folder.
+
+Claude drawing (prompting frames) is not available in the standalone app — use Inkframe on claude.ai for that. Everything else works.
+
+---
+
+## Quickest on a Mac — double-click
+
+1. Install [Node.js](https://nodejs.org) (LTS) if you don't have it.
+2. Unzip this folder, then **right-click `Build Mac App.command` → Open → Open** (the right-click is only needed the first time, because the file came from the internet).
+3. A Terminal window builds the app (a few minutes the first time). When it finishes, the `.dmg` opens: drag **Inkframe Studio** into **Applications**.
+
+The first time you open the app, right-click it in Applications → **Open** → **Open** (it isn't signed with an Apple developer certificate).
+
+## Option A — let GitHub build it (no setup on your computer)
+
+1. Create a new repository on GitHub and upload everything in this folder (including the hidden `.github` folder).
+2. Open the repository's **Actions** tab → **Build Inkframe Studio** → **Run workflow**.
+3. After about 5–10 minutes, open the finished run and download **Inkframe-Studio-macOS**, **-Windows** or **-Linux** from the *Artifacts* section. Unzip it to get the installer.
+
+Pushing a tag such as `v1.18.0` also triggers a build.
+
+## Option B — build on your own computer
+
+You need [Node.js](https://nodejs.org) 20 or newer.
+
+```bash
+npm install
+npm start            # try it without building an installer
+npm run dist:mac     # → dist/Inkframe Studio-1.18.0-universal.dmg
+npm run dist:win     # → dist/Inkframe Studio Setup 1.18.0.exe
+npm run dist:linux   # → dist/Inkframe Studio-1.18.0.AppImage
+```
+
+Build each installer on its own system (Mac installers on a Mac, and so on).
+
+## First launch
+
+The app isn't code-signed, so the first launch needs one extra step:
+
+- **Mac:** right-click the app → **Open** → **Open**. (Or System Settings → Privacy & Security → *Open Anyway*.)
+- **Windows:** on the blue SmartScreen box, click **More info** → **Run anyway**.
+
+To sign it properly you need an Apple Developer ID / Windows code-signing certificate; electron-builder picks them up from the `CSC_LINK` and `CSC_KEY_PASSWORD` environment variables.
+
+## Updating to a newer Inkframe
+
+The whole studio lives in `app/index.html`. On claude.ai open Inkframe → **Get the app** → **Download offline app (.html)**, rename the file to `index.html`, replace `app/index.html`, bump `"version"` in `package.json`, and build again.
+
+## What's inside
+
+| File | Purpose |
+| --- | --- |
+| `app/index.html` | The complete studio (single file) |
+| `main.js` | Window, menu, and the file bridge fenced to Documents/Inkframe |
+| `preload.js` | Connects the studio's Save/Open/Export to that folder; Mac copy/paste in text fields |
+| `build/icon.png` | App icon (converted for each platform during the build) |
+| `.github/workflows/build.yml` | Builds all three installers on GitHub |

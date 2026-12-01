@@ -1,0 +1,37 @@
+{
+  "name": "inkframe-studio",
+  "productName": "Inkframe Studio",
+  "version": "1.18.0",
+  "description": "Storyboards, animation and free drawing — desktop app",
+  "main": "main.js",
+  "author": "Inkframe Studio",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --publish never",
+    "dist:mac": "electron-builder --mac --publish never",
+    "dist:win": "electron-builder --win --publish never",
+    "dist:linux": "electron-builder --linux --publish never"
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "studio.inkframe.app",
+    "productName": "Inkframe Studio",
+    "copyright": "Inkframe Studio",
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": ["main.js", "preload.js", "app/**/*", "build/icon.png"],
+    "mac": {
+      "category": "public.app-category.graphics-design",
+      "target": [{ "target": "dmg", "arch": ["universal"] }],
+      "icon": "build/icon.png"
+    },
+    "dmg": { "title": "Inkframe Studio" },
+    "win": { "target": [{ "target": "nsis", "arch": ["x64", "arm64"] }], "icon": "build/icon.png" },
+    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "createDesktopShortcut": true, "shortcutName": "Inkframe Studio" },
+    "linux": { "target": ["AppImage"], "category": "Graphics", "icon": "build/icon.png" }
+  }
+}
