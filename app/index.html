@@ -1093,6 +1093,7 @@ html.desk [data-claude-chip], html.desk #shotToPrompt, html.desk .claude-only, h
 .fx-name{flex:1;text-align:left;background:none;border:0;color:var(--ink);font:500 12.5px/1.2 inherit;padding:5px 4px;cursor:pointer;border-radius:5px}
 .fx-name:hover{background:var(--hover,rgba(255,255,255,.06))}
 .fx-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}.fx-foot .hint{font-size:11px;margin:0}
+#kfLen{width:64px;min-width:64px;font-variant-numeric:tabular-nums;text-align:right;padding-right:6px}
 
 </style>
 
@@ -1563,7 +1564,7 @@ html.desk [data-claude-chip], html.desk #shotToPrompt, html.desk .claude-only, h
 'use strict';
 /* the standalone desktop app has no Claude drawing: html.desk hides everything Claude */
 const NO_CLAUDE = !!window.inkframeDesktop; if (NO_CLAUDE) document.documentElement.classList.add('desk');
-const APP_VERSION = '1.29.1', APP_BUILD = '2026.12.02.09';
+const APP_VERSION = '1.29.2', APP_BUILD = '2026.12.02.10';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -1916,13 +1917,11 @@ function celThumbDraw(L, fi) {
   const ox = Math.floor((cw - w) / 2), oy = Math.floor((chh - h) / 2);
   x.fillStyle = thumbChecker(x); x.fillRect(ox, oy, w, h);
   const r = L.rig ? (typeof rigLayerCanvas === 'function' && rigLayerCanvas(L, fi) ? { cel: { c: rigLayerCanvas(L, fi) }, rig: true } : null) : getCel(L, fi, false);
-  if (r) {
-    let src = r.cel.c;
+  if (r) { /* one scaled draw straight into the little thumbnail (no full-size copies) */
     const t = typeof tfAt === 'function' ? tfAt(L, fi) : null;
-    if (t && (t.x || t.y || t.r || (t.s != null && t.s !== 1))) {
-      const tc = mkCanvas(P.w, P.h), tx = tc.getContext('2d'); applyTf(tx, t, P.w, P.h); tx.drawImage(src, 0, 0); src = tc;
-    }
-    x.drawImage(shrinkTo(src, w, h), ox, oy);
+    x.save(); x.beginPath(); x.rect(ox, oy, w, h); x.clip(); x.translate(ox, oy); x.scale(w / P.w, h / P.h); x.imageSmoothingQuality = 'high';
+    if (t && (t.x || t.y || t.r || (t.s != null && t.s !== 1))) applyTf(x, t, P.w, P.h);
+    x.drawImage(r.cel.c, 0, 0); x.restore();
   }
   x.strokeStyle = 'rgba(0,0,0,.18)'; x.lineWidth = 1; x.strokeRect(ox + .5, oy + .5, w - 1, h - 1);
   return c;
@@ -4866,7 +4865,7 @@ function buildLayers() {
     row.querySelector('.lname').textContent = L.name;
     if (!L.visible) row.querySelector('[data-vis]').classList.add('off');
     if (!L.locked) row.querySelector('[data-lock]').classList.add('off');
-    row.querySelector('.thumbslot').replaceWith(celThumb(L, S.fi));
+    queueThumb(row, L); // drawn just after, so stepping through frames stays quick
     row.onclick = e => {
       if (e.target.closest('[data-vis]')) { if (e.altKey) { const solo = P.layers.every((o, j) => j === i ? o.visible : !o.visible); P.layers.forEach((o, j) => o.visible = solo || j === i); } else L.visible = !L.visible; markDirty(); buildLayers(); render(); return; }
       if (e.target.closest('[data-lock]')) { L.locked = !L.locked; markDirty(); buildLayers(); return; }
@@ -4893,6 +4892,17 @@ function startLayerRename(i) {
   let done = false; const finish = ok => { if (done) return; done = true; const v = inp.value.trim(); if (ok && v && v !== L.name) { const old = L.name; L.name = v; pushUndo({ label: 'Rename layer', undo: () => { L.name = old; }, redo: () => { L.name = v; } }); markDirty(); } buildLayers(); if (S.P.type === 'animation') buildTimeline(); };
   inp.onblur = () => finish(true); inp.onkeydown = ev => { ev.stopPropagation(); if (ev.key === 'Enter') { ev.preventDefault(); finish(true); } if (ev.key === 'Escape') finish(false); };
   inp.onclick = ev => ev.stopPropagation();
+}
+/* layer thumbnails are filled in a moment after the list is built, newest request wins */
+let thumbQ = [], thumbQT = 0;
+function queueThumb(row, L) { thumbQ.push([row, L]); if (!thumbQT) thumbQT = requestAnimationFrame(() => setTimeout(runThumbs, 0)); }
+function runThumbs() {
+  thumbQT = 0; const q = thumbQ; thumbQ = []; if (!S.P) return; const t0 = performance.now();
+  for (let k = 0; k < q.length; k++) {
+    const [row, L] = q[k]; if (!row.isConnected) continue;
+    const slot = row.querySelector('.thumbslot, canvas.lthumb'); if (slot) slot.replaceWith(celThumb(L, S.fi));
+    if (performance.now() - t0 > 12 && k < q.length - 1) { thumbQ = q.slice(k + 1).concat(thumbQ); thumbQT = requestAnimationFrame(() => setTimeout(runThumbs, 0)); return; }
+  }
 }
 function refreshLayerThumbs() { if (!S.P) return; $$('#layerList .layer').forEach(row => { const L = S.P.layers[+row.dataset.i]; if (L) { const o = row.querySelector('canvas.lthumb'); if (o) o.replaceWith(celThumb(L, S.fi)); }; }); }
 $('#layOp').oninput = e => { L_().opacity = +e.target.value / 100; $('#layOpOut').textContent = e.target.value + '%'; render(); markDirty(); };
@@ -7765,7 +7775,7 @@ function drawBent(ctx, rig, i, base, Mp, Mf, p, img, ox, oy, ang, B, dir) {
   const bent = (u, v) => { const t = th(u), c = Math.cos(t), s = Math.sin(t), x = u * cb - v * sb, y = u * sb + v * cb; return [jx + x * c - y * s, jy + x * s + y * c]; };
   /* how far the picture reaches across the bone */
   let v0 = Infinity, v1 = -Infinity; for (const [x, y] of [[ox, oy], [ox + img.width, oy], [ox, oy + img.height], [ox + img.width, oy + img.height]]) { const v = -(x - jx) * sb + (y - jy) * cb; v0 = Math.min(v0, v); v1 = Math.max(v1, v); }
-  const occ = partOcc(rig, i, img), nu = clamp(Math.ceil(B / 2.5), 6, 80), du = B / nu, nv = clamp(Math.ceil((v1 - v0) / 14), 1, 60), dv = (v1 - v0) / nv;
+  const occ = partOcc(rig, i, img), nu = clamp(Math.min(Math.ceil(B / 2.5), Math.ceil(Math.abs(ang) / 2.5)), 2, 80), /* gentle bends need fewer slices */ du = B / nu, nv = clamp(Math.ceil((v1 - v0) / 14), 1, 60), dv = (v1 - v0) / nv;
   const M0 = base.multiply(Mp);
   const tri = (P, Q) => { // map rest-space triangle P onto bent triangle Q
     const [p0, p1, p2] = P, [q0, q1, q2] = Q, a1 = p1[0] - p0[0], b1 = p1[1] - p0[1], a2 = p2[0] - p0[0], b2 = p2[1] - p0[1], det = a1 * b2 - a2 * b1; if (Math.abs(det) < 1e-6) return;
@@ -7791,7 +7801,7 @@ function drawRig(ctx, rig, pose, base, tint) {
   const c = rigBuild(rig), M = rigMats(rig, pose);
   const a = (pose && pose.a) || {}, mode = rig.fill === false ? 'off' : rig.fillMode === 'sweep' ? 'sweep' : 'bend';
   rig.parts.forEach((p, i) => {
-    const ang = a[p.id] || 0, bent = Math.abs(ang) > .5 && p.parent && rigPart(rig, p.parent);
+    const ang = a[p.id] || 0, bent = Math.abs(ang) > 1.5 && p.parent && rigPart(rig, p.parent);
     const si = Math.round(a['sw:' + p.id] || 0), sw = si > 0 && p.swaps && p.swaps[si - 1], pc = c.parts[i];
     const img = sw ? sw.c : pc ? (tint ? pc.tint : pc.c) : null, ox = sw ? sw.x : pc ? pc.x : 0, oy = sw ? sw.y : pc ? pc.y : 0;
     if (bent && mode === 'bend' && img) {
@@ -7843,9 +7853,13 @@ function rigBase(L, rig) {
 const rigLayerCache = new WeakMap();
 function rigLayerEntry(L, fi) {
   const rig = rigById(L.rig); if (!rig) return null;
-  const pose = poseAt(L, fi), key = rig.ver + '|' + rig.ox + ',' + rig.oy + '|' + JSON.stringify(L.place || 0) + '|' + JSON.stringify(pose);
-  let e = rigLayerCache.get(L);
-  if (!e || e.c.width !== S.P.w || e.c.height !== S.P.h) { e = { c: mkCanvas(S.P.w, S.P.h), key: '' }; rigLayerCache.set(L, e); }
+  const pose = poseAt(L, fi), key = rig.ver + '|' + rig.ox + ',' + rig.oy + '|' + JSON.stringify(L.place || 0) + '|' + JSON.stringify(pose) + '|' + (rig.fill !== false) + (rig.fillMode || '');
+  /* the last few poses are kept, so stepping back and forth, onion skins and thumbnails reuse them */
+  let pool = rigLayerCache.get(L); if (!Array.isArray(pool)) { pool = []; rigLayerCache.set(L, pool); }
+  let e = pool.find(x => x.key === key && x.c.width === S.P.w && x.c.height === S.P.h);
+  if (e) { if (pool[0] !== e) { pool.splice(pool.indexOf(e), 1); pool.unshift(e); } return e; }
+  e = pool.length >= 6 ? pool.pop() : null; if (!e || e.c.width !== S.P.w || e.c.height !== S.P.h) e = { c: mkCanvas(S.P.w, S.P.h), key: '' };
+  pool.unshift(e);
   if (e.key !== key) { const x = e.c.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, e.c.width, e.c.height); drawRig(x, rig, pose, rigBase(L, rig)); x.setTransform(1, 0, 0, 1, 0, 0); e.key = key; e.bb = undefined; }
   return e;
 }
