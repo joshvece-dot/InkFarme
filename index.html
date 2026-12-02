@@ -1071,6 +1071,13 @@ button.font-btn{width:150px;text-align:left;overflow:hidden;white-space:nowrap;t
 button, .btn, h1, h2, h3, h4, legend, summary, [role=tab], #dlgTitle, .fly-title, .panel-h, .tlab, .lib-head b, .lib-item span, .strip-head strong, .mb-box b, .menu-title, .ws-switch button, .opt-name, .olbl.tool-name { text-transform: capitalize; }
 /* never change people's own names, numbers or small print */
 .fps-chip, .file-row, .file-row *, #recentList button, #recentList *, #diskList *, .proj-card *, .menu button small, kbd, .counter, .speed-dot, .scene-btn, #scenePanel *, .layer-row *, .lname, input, textarea, select, option, .font-btn, .font-list *, .font-pop *, .layer, .layer *, #rigList *, .rig-list *, .lib-item svg { text-transform: none; }
+.recent-item img.loading{background:linear-gradient(90deg,var(--stage) 30%,color-mix(in srgb,var(--stage) 80%,#fff) 50%,var(--stage) 70%);background-size:200% 100%;animation:thumbload 1.2s linear infinite}
+.recent-item img:not([src]){min-height:60px}
+@keyframes thumbload{from{background-position:100% 0}to{background-position:-100% 0}}
+#diskList .proj-dir{margin:18px 0 0;display:flex;justify-content:space-between;align-items:center;gap:16px}#diskList .proj-dir h3{margin:0 0 2px;font-size:14px}
+
+/* desktop app: no Claude drawing */
+html.desk [data-claude-chip], html.desk #shotToPrompt, html.desk .claude-only, html.desk [data-pane=claude], html.desk [data-tab=claude] { display: none !important; }
 
 </style>
 
@@ -1091,7 +1098,7 @@ button, .btn, h1, h2, h3, h4, legend, summary, [role=tab], #dlgTitle, .fly-title
 
   <div class="land-hero">
     <h1>What are we making?</h1>
-    <p>Pick a project. Storyboards and animations can draw first passes with your Claude account, then you take the pencil.</p>
+    <p>Pick a project.<span class="claude-only"> Storyboards and animations can draw first passes with your Claude account, then you take the pencil.</span></p>
     <label class="namefield">Project name <input id="projName" type="text" value="Untitled project" maxlength="60"></label>
   </div>
 
@@ -1114,7 +1121,7 @@ button, .btn, h1, h2, h3, h4, legend, summary, [role=tab], #dlgTitle, .fly-title
       </div>
       <div class="body">
         <h2><span class="num">1</span> Storyboard</h2>
-        <p>Cinema-style panels with shot size, camera move, timing and dialogue. Prompt frames, then ink and color over them. Board view and animatic playback.</p>
+        <p>Cinema-style panels with shot size, camera move, timing and dialogue.<span class="claude-only"> Prompt frames, then ink and color over them.</span> Board view and animatic playback.</p>
         <label>Aspect <select data-preset>
           <option value="1280x720">16:9 HD 720p</option><option value="1920x1080">16:9 Full HD 1080p</option><option value="3840x2160">16:9 4K UHD</option><option value="1280x536">2.39:1 Scope</option><option value="1280x692">1.85:1 Flat</option><option value="1024x768">4:3</option><option value="720x1280">9:16 Vertical</option>
         </select></label>
@@ -1138,7 +1145,7 @@ button, .btn, h1, h2, h3, h4, legend, summary, [role=tab], #dlgTitle, .fly-title
       </div>
       <div class="body">
         <h2><span class="num">2</span> Animation</h2>
-        <p>Frame-by-frame drawing with layers and blend modes, onion skin, a keyframe animator for move, scale, rotate and fade, and Claude-drawn poses. Exports video.</p>
+        <p>Frame-by-frame drawing with layers and blend modes, onion skin, a keyframe animator for move, scale, rotate and fade<span class="claude-only">, and Claude-drawn poses</span>. Exports video.</p>
         <label>Format <select data-preset>
           <option value="1280x720">16:9 HD 720p</option><option value="1920x1080">16:9 Full HD 1080p</option><option value="3840x2160">16:9 4K UHD</option><option value="960x960">Square</option><option value="720x1280">9:16 Vertical</option><option value="1024x768">4:3</option>
         </select></label>
@@ -1536,7 +1543,9 @@ button, .btn, h1, h2, h3, h4, legend, summary, [role=tab], #dlgTitle, .fly-title
 <script>
 /* Inkframe core: model, rendering, undo, persistence */
 'use strict';
-const APP_VERSION = '1.27.1', APP_BUILD = '2026.12.02.03';
+/* the standalone desktop app has no Claude drawing: html.desk hides everything Claude */
+const NO_CLAUDE = !!window.inkframeDesktop; if (NO_CLAUDE) document.documentElement.classList.add('desk');
+const APP_VERSION = '1.27.4', APP_BUILD = '2026.12.02.06';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -1633,7 +1642,7 @@ function newLayer(name, extra = {}) { return Object.assign({ id: uid(), name, vi
 function createProject(type, w, h, name) {
   const P = { id: uid(), name: name || 'Untitled project', type, w, h, fps: 12, hold: TYPES[type].hold, frames: [], layers: [], paper: { tex: type === 'free' ? 'sketch' : 'none', color: '#ffffff', str: 0.35 }, created: Date.now(), updated: Date.now() };
   if (type === 'storyboard') {
-    P.layers = [newLayer('Color', { colorFill: true }), newLayer('Claude sketch', { ai: true, blend: 'multiply' }), newLayer('Ink')];
+    P.layers = [newLayer('Color', { colorFill: true }), newLayer(NO_CLAUDE ? 'Sketch' : 'Claude sketch', { ai: true, blend: 'multiply' }), newLayer('Ink')];
     P.frames = [newFrame()];
   } else if (type === 'animation') {
     P.layers = [newLayer('Background'), newLayer('Character')];
@@ -2465,6 +2474,14 @@ async function openProjectText(text, ref) {
 }
 const baseName = p => String(p || '').split(/[\\/]/).pop().replace(/\.inkframe\.json$|\.json$/i, '');
 /* the desktop app (version with a projects folder): projects are files, never browser storage */
+/* desktop start screen: previews of project files, remembered by path and last-saved time (just the small picture) */
+const DESK_THUMBS = 'inkframe.deskThumbs';
+function deskThumbs() { try { return JSON.parse(localStorage.getItem(DESK_THUMBS) || '{}'); } catch (e) { return {}; } }
+function deskThumbPut(path, mtime, thumb, type) {
+  const m = deskThumbs(); m[path] = { m: mtime, t: thumb, y: type || '' };
+  const ks = Object.keys(m); if (ks.length > 80) ks.sort((a, b) => m[a].m - m[b].m).slice(0, ks.length - 80).forEach(k => delete m[k]);
+  try { localStorage.setItem(DESK_THUMBS, JSON.stringify(m)); } catch (e) { }
+}
 const DESK = () => (window.inkframeDesktop && window.inkframeDesktop.projects) || null;
 /* Save (Cmd/Ctrl+S): desktop — the project's file, or a Save dialog the first time; browser — this browser.
    Save As (Shift): desktop — a Save dialog; browser — a project file on your computer. */
@@ -2473,8 +2490,10 @@ async function saveProject(saveAs) {
   const D = DESK(), P = S.P;
   if (D) {
     try {
-      const known = LOCAL.handles[P.id], p = await D.save({ path: known && known.path, name: P.name, text: JSON.stringify(serialize(P)), saveAs: !!saveAs });
+      let thumb = ''; try { thumb = frameThumb(0, 320).toDataURL('image/jpeg', .8); } catch (e) { }
+      const known = LOCAL.handles[P.id], p = await D.save({ path: known && known.path, name: P.name, text: JSON.stringify({ thumb, ...serialize(P) }), saveAs: !!saveAs }); // the preview goes first, so the start screen can read it quickly
       if (!p) { toast('Not saved'); return false; }
+      if (thumb) deskThumbPut(p, Date.now(), thumb, P.type);
       LOCAL.handles[P.id] = { path: p }; S.dirty = false; setSaveState('Saved · ' + baseName(p)); toast('Saved ' + p.split(/[\\/]/).pop()); return true;
     } catch (e) { toast('Could not save: ' + String(e.message || e).slice(0, 80)); return false; }
   }
@@ -3990,7 +4009,7 @@ const GUIDE = [
 ];
 function openGuide(id) {
   const g = $('#guide');
-  $('#guideNav').innerHTML = GUIDE.map(([k, t]) => `<button type="button" data-g="${k}">${esc(t)}</button>`).join('');
+  $('#guideNav').innerHTML = GUIDE.filter(g => !(NO_CLAUDE && g[0] === 'claude')).map(([k, t]) => `<button type="button" data-g="${k}">${esc(t)}</button>`).join('');
   $$('#guideNav button').forEach(b => b.onclick = () => showGuide(b.dataset.g));
   g.hidden = false; showGuide(id || (S.P ? ({ storyboard: 'storyboard', animation: 'animation', free: 'draw' })[S.P.type] : 'start'));
   $('#guideClose').focus();
@@ -4086,21 +4105,44 @@ async function renderRecent() {
 /* desktop app: the projects folder you chose (plus files you opened from elsewhere) */
 let deskMigrated = false;
 async function renderDeskProjects() {
-  const D = DESK(), box = $('#recentList'); $('#diskList').innerHTML = ''; $('#landOpen').textContent = 'Open…'; const hd = $('.recent-head h3'); if (hd) hd.textContent = 'Your projects';
+  const D = DESK(), box = $('#recentList'), disk = $('#diskList'); $('#landOpen').textContent = 'Open…'; const hd = $('.recent-head h3'); if (hd) hd.textContent = 'Your projects';
   if (!deskMigrated) { deskMigrated = true; await migrateBrowserProjects(); }
-  let r; try { r = await D.list(); } catch (e) { box.innerHTML = '<p class="empty">Could not read your projects folder.</p>'; return; }
-  box.innerHTML = `<div class="disk-head proj-dir"><div><h3>Projects folder</h3><span class="hint" title="${esc(r.dir)}">${esc(r.dir)}</span></div><div class="row-btns"><button class="btn ghost sm" type="button" id="pdChange">Change…</button><button class="btn ghost sm" type="button" id="pdShow">Show</button></div></div><div class="file-list"></div>`;
+  let r; try { r = await D.list(); } catch (e) { box.innerHTML = '<p class="empty">Could not read your projects folder.</p>'; disk.innerHTML = ''; return; }
+  disk.innerHTML = `<div class="disk-head proj-dir"><div><h3>Projects folder</h3><span class="hint" title="${esc(r.dir)}">${esc(r.dir)}</span></div><div class="row-btns"><button class="btn ghost sm" type="button" id="pdChange">Change…</button><button class="btn ghost sm" type="button" id="pdShow">Show</button></div></div>`;
   $('#pdChange').onclick = chooseProjectsFolder; $('#pdShow').onclick = () => D.reveal().catch(() => { });
-  const list = box.querySelector('.file-list');
-  if (!r.items.length) list.innerHTML = `<p class="empty">No projects here yet. Make one above, then save it with File → Save (${MOD}+S).</p>`;
-  r.items.slice(0, 40).forEach(it => {
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'file-row';
-    const nm = document.createElement('b'); nm.textContent = baseName(it.name);
-    const sm = document.createElement('small'); sm.textContent = (it.mtime ? new Date(it.mtime).toLocaleString() : '') + (it.here ? '' : ' · ' + it.path.replace(/[\\/][^\\/]*$/, ''));
-    b.append(nm, sm); b.title = it.path;
-    b.onclick = async () => { try { const f = await D.open(it.path); if (f) openProjectText(f.text, { path: f.path }); } catch (e) { toast('Could not open: ' + String(e.message || e).slice(0, 80)); } };
-    list.appendChild(b);
+  if (!r.items.length) { box.innerHTML = `<p class="empty">No projects here yet. Make one above, then save it with File → Save (${MOD}+S).</p>`; return; }
+  const cache = deskThumbs(), items = r.items.slice(0, 40);
+  box.innerHTML = '';
+  const need = [];
+  items.forEach(it => {
+    const c = cache[it.path], ok = c && Math.abs(c.m - it.mtime) < 5000 ? c : null;
+    const el = document.createElement('div'); el.className = 'recent-item'; el.tabIndex = 0; el.setAttribute('role', 'button'); el.title = it.path;
+    el.innerHTML = `<img alt=""><div class="meta"><div><b></b><small></small></div><button class="ib sm" data-show title="Show in folder" type="button"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg></button></div>`;
+    el.querySelector('b').textContent = baseName(it.name);
+    const when = it.mtime ? new Date(it.mtime).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '';
+    el.querySelector('small').textContent = [ok && ok.y ? (TYPES[ok.y] || {}).label : '', when, it.here ? '' : 'elsewhere'].filter(Boolean).join(' · ');
+    const img = el.querySelector('img'); if (ok) img.src = ok.t; else { img.classList.add('loading'); need.push([it, img, el]); }
+    const open = async () => { try { const f = await D.open(it.path); if (f) openProjectText(f.text, { path: f.path }); } catch (e) { toast('Could not open: ' + String(e.message || e).slice(0, 80)); } };
+    el.addEventListener('click', e => { if (e.target.closest('[data-show]')) return; open(); });
+    el.addEventListener('keydown', e => { if (e.key === 'Enter') open(); });
+    el.querySelector('[data-show]').onclick = () => D.reveal(it.path).catch(() => { });
+    box.appendChild(el);
   });
+  /* previews not seen yet: read them from the files, one at a time */
+  for (const [it, img, el] of need) {
+    if (S.P || !document.body.contains(img)) return; // left the start screen
+    try {
+      const f = await D.open(it.path); if (!f) continue;
+      let thumb = (/^\{"thumb":"(data:image\/[a-z]+;base64,[A-Za-z0-9+\/=]+)"/.exec(f.text.slice(0, 400000)) || [])[1], type = (/"type":"(storyboard|animation|free)"/.exec(f.text) || [])[1] || '';
+      if (!thumb) { // saved before previews were kept: draw one
+        const P = await deserialize(JSON.parse(f.text)); if (S.P) return;
+        S.P = P; try { thumb = frameThumb(0, 320).toDataURL('image/jpeg', .8); } finally { S.P = null; }
+        type = P.type;
+      }
+      img.src = thumb; img.classList.remove('loading'); deskThumbPut(it.path, it.mtime, thumb, type);
+      const sm = el.querySelector('small'); if (type && TYPES[type] && !sm.textContent.startsWith(TYPES[type].label)) sm.textContent = TYPES[type].label + ' · ' + sm.textContent;
+    } catch (e) { img.classList.remove('loading'); }
+  }
 }
 /* projects an earlier version of the desktop app kept in its internal storage become files in the projects folder */
 async function migrateBrowserProjects() {
@@ -4175,11 +4217,12 @@ $('#dockBtn').onclick = () => { $('#side').classList.remove('open'); $('#dock').
 
 function buildTabs() {
   const t = TYPES[S.P.type];
-  $('#tabs').innerHTML = t.tabs.map(([k, l]) => `<button type="button" role="tab" data-tab="${k}">${l}</button>`).join('');
+  $('#tabs').innerHTML = t.tabs.filter(([k]) => !(NO_CLAUDE && k === 'claude')).map(([k, l]) => `<button type="button" role="tab" data-tab="${k}">${l}</button>`).join('');
   $$('#tabs button').forEach(b => b.onclick = () => setTab(b.dataset.tab));
   setTab(t.firstTab, false);
 }
 function setTab(k, open = true) {
+  if (NO_CLAUDE && k === 'claude') k = TYPES[S.P.type].firstTab;
   { const sec = $(`#dock [data-pane="${k}"]`); if (sec) { if (window.innerWidth <= 700 && open) $('#dock').classList.add('open'); sec.classList.remove('collapsed'); sec.scrollIntoView({ block: 'nearest' }); return; } }
   $$('#tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === k));
   $$('#panes .pane').forEach(p => p.classList.toggle('on', p.dataset.pane === k));
@@ -6929,7 +6972,7 @@ function withScene(i, fn) {
 }
 function blankScene(n) {
   const P = S.P, sc = { id: uid(), name: 'Scene ' + n, frames: [], layers: [], audio: [] };
-  if (P.type === 'storyboard') { sc.layers = [newLayer('Color', { colorFill: true }), newLayer('Claude sketch', { ai: true, blend: 'multiply' }), newLayer('Ink')]; const f = newFrame(); f.shot.scene = String(n); sc.frames = [f]; }
+  if (P.type === 'storyboard') { sc.layers = [newLayer('Color', { colorFill: true }), newLayer(NO_CLAUDE ? 'Sketch' : 'Claude sketch', { ai: true, blend: 'multiply' }), newLayer('Ink')]; const f = newFrame(); f.shot.scene = String(n); sc.frames = [f]; }
   else { sc.layers = [newLayer('Background'), newLayer('Character')]; for (let i = 0; i < 12; i++) sc.frames.push(newFrame()); }
   return sc;
 }
