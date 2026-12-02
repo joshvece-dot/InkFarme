@@ -1,6 +1,6 @@
 /* Inkframe Studio — desktop shell.
    Loads the studio from app/index.html and gives it a small, fenced file bridge:
-   it can only read and write inside Documents/Inkframe. */
+   it can only read and write inside Documents/Inkframe, plus projects in the folder you choose or files you pick. */
 'use strict';
 const { app, BrowserWindow, ipcMain, Menu, shell, dialog } = require('electron');
 const path = require('path');
@@ -101,6 +101,11 @@ function createWindow() {
   if (st.maximized) win.maximize();
   win.once('ready-to-show', () => win.show());
   win.on('close', () => saveState(win));
+  /* unsaved changes: the studio asks to stay; confirm before closing or quitting */
+  win.webContents.on('will-prevent-unload', e => {
+    const c = dialog.showMessageBoxSync(win, { type: 'warning', buttons: ['Cancel', 'Close without saving'], defaultId: 0, cancelId: 0, message: 'This project has unsaved changes', detail: `Choose Cancel, then save with ${isMac ? '⌘S' : 'Ctrl+S'} — or close without saving.` });
+    if (c === 1) e.preventDefault(); // lets the window close
+  });
   win.loadFile(studioPath());
 
   /* keep the studio in its window: web links open in the browser, nothing else navigates */
@@ -144,6 +149,64 @@ ipcMain.handle('dialog:saveAs', wrap(async (name, data) => {
   setPref('exportDir', path.dirname(r.filePath));
   return r.filePath;
 }));
+/* ---------- projects: saved as files wherever you choose ----------
+   The studio never keeps projects in app storage. It can read and write a project only inside your projects folder
+   (default Documents/Inkframe, changeable) or a file you picked yourself in an Open or Save dialog. */
+const projDir = () => { const d = getPref('projectsDir'); return d && fs.existsSync(d) ? d : ROOT(); };
+const recentList = () => (getPref('recent') || []).filter(p => typeof p === 'string');
+const picked = new Set(); // files chosen in a dialog
+const inside = (abs, dir) => abs === dir || abs.startsWith(dir + path.sep);
+function allowedProj(p) {
+  const abs = path.resolve(String(p || ''));
+  if (!/\.json$/i.test(abs)) throw new Error('Not an Inkframe project file');
+  if (inside(abs, projDir()) || picked.has(abs) || recentList().includes(abs)) return abs;
+  throw new Error('Open that file with File → Open first');
+}
+function addRecent(p) { picked.add(p); setPref('recent', [p, ...recentList().filter(x => x !== p)].slice(0, 20)); }
+const projName = n => String(n || 'Untitled').replace(/[\\/:*?"<>|\u0000-\u001f]+/g, '').replace(/^\.+/, '').trim().slice(0, 100) || 'Untitled';
+async function atomicWrite(abs, text) { await fsp.mkdir(path.dirname(abs), { recursive: true }); const tmp = abs + '.saving'; await fsp.writeFile(tmp, text, 'utf8'); await fsp.rename(tmp, abs); }
+async function chooseProjectsDir() {
+  const r = await dialog.showOpenDialog(win, { title: 'Choose where projects are saved', buttonLabel: 'Use this folder', defaultPath: projDir(), properties: ['openDirectory', 'createDirectory', 'promptToCreate'] });
+  if (r.canceled || !r.filePaths || !r.filePaths[0]) return null;
+  await fsp.mkdir(r.filePaths[0], { recursive: true }); setPref('projectsDir', r.filePaths[0]); return r.filePaths[0];
+}
+ipcMain.handle('proj:dir', wrap(async () => { const d = projDir(); await fsp.mkdir(d, { recursive: true }); return d; }));
+ipcMain.handle('proj:chooseDir', wrap(chooseProjectsDir));
+ipcMain.handle('proj:list', wrap(async () => {
+  const d = projDir(); await fsp.mkdir(d, { recursive: true });
+  const out = [], seen = new Set();
+  for (const e of await fsp.readdir(d, { withFileTypes: true })) {
+    if (!e.isFile() || !/\.json$/i.test(e.name) || /\.saving$/i.test(e.name)) continue;
+    const abs = path.join(d, e.name); try { const s = await fsp.stat(abs); out.push({ path: abs, name: e.name, mtime: s.mtimeMs, here: true }); seen.add(abs); } catch (_) { }
+  }
+  for (const abs of recentList()) { if (seen.has(abs)) continue; try { const s = await fsp.stat(abs); out.push({ path: abs, name: path.basename(abs), mtime: s.mtimeMs, here: false }); } catch (_) { } }
+  return { dir: d, items: out.sort((a, b) => b.mtime - a.mtime) };
+}));
+ipcMain.handle('proj:save', wrap(async o => {
+  o = o || {}; let abs = null;
+  if (o.path && !o.saveAs) { try { abs = allowedProj(o.path); } catch (e) { abs = null; } }
+  if (!abs) {
+    const r = await dialog.showSaveDialog(win, { title: o.saveAs ? 'Save a copy' : 'Save project', defaultPath: path.join(o.path && o.saveAs ? path.dirname(path.resolve(o.path)) : projDir(), projName(o.name) + '.inkframe.json'), filters: [{ name: 'Inkframe project', extensions: ['json'] }] });
+    if (r.canceled || !r.filePath) return null; abs = r.filePath;
+  }
+  await atomicWrite(abs, String(o.text || '')); addRecent(abs); return abs;
+}));
+ipcMain.handle('proj:writeNew', wrap(async (name, text) => {
+  const d = projDir(), base = projName(name); let abs = path.join(d, base + '.inkframe.json'), n = 2;
+  while (fs.existsSync(abs)) abs = path.join(d, `${base} ${n++}.inkframe.json`);
+  await atomicWrite(abs, String(text || '')); addRecent(abs); return abs;
+}));
+ipcMain.handle('proj:open', wrap(async p => {
+  let abs;
+  if (p) abs = allowedProj(p);
+  else {
+    const r = await dialog.showOpenDialog(win, { title: 'Open project', defaultPath: projDir(), properties: ['openFile'], filters: [{ name: 'Inkframe project', extensions: ['json'] }, { name: 'All files', extensions: ['*'] }] });
+    if (r.canceled || !r.filePaths || !r.filePaths[0]) return null; abs = r.filePaths[0];
+  }
+  const text = await fsp.readFile(abs, 'utf8'); addRecent(abs); return { path: abs, text };
+}));
+ipcMain.handle('proj:reveal', wrap(async p => { if (p) shell.showItemInFolder(allowedProj(p)); else { const d = projDir(); await fsp.mkdir(d, { recursive: true }); await shell.openPath(d); } }));
+ipcMain.handle('proj:forget', wrap(async p => { setPref('recent', recentList().filter(x => x !== p)); }));
 /* macOS needs a menu for Cmd+C/V in text fields; the studio keeps its own shortcuts, so this runs the command directly */
 ipcMain.handle('edit', (_e, cmd) => { const wc = win && win.webContents; if (wc && ['copy', 'cut', 'paste', 'selectAll', 'undo', 'redo'].includes(cmd)) wc[cmd](); });
 
@@ -154,7 +217,8 @@ function buildMenu() {
   const t = [];
   if (isMac) t.push({ label: app.name, submenu: [{ role: 'about' }, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }] });
   t.push({ label: 'File', submenu: [
-    { label: 'Show Inkframe folder', click: () => { fs.mkdirSync(ROOT(), { recursive: true }); shell.openPath(ROOT()); } },
+    { label: 'Show projects folder', click: () => { const d = projDir(); fs.mkdirSync(d, { recursive: true }); shell.openPath(d); } },
+    { label: 'Choose projects folder…', click: async () => { if (await chooseProjectsDir() && win) win.webContents.executeJavaScript("typeof renderRecent === 'function' && !S.P && renderRecent()").catch(() => { }); } },
     { type: 'separator' },
     isMac ? { role: 'close' } : { role: 'quit' }
   ] });
@@ -166,7 +230,7 @@ function buildMenu() {
   ] });
   t.push({ label: 'Help', submenu: [
     { label: 'Check for updates…', click: () => checkForUpdates(true) },
-    { label: 'About Inkframe Studio', click: () => dialog.showMessageBox(win, { type: 'info', title: 'Inkframe Studio', message: 'Inkframe Studio ' + currentVersion(), detail: 'Projects save to Documents/Inkframe and exports to Documents/Inkframe/Exports.' }) }
+    { label: 'About Inkframe Studio', click: () => dialog.showMessageBox(win, { type: 'info', title: 'Inkframe Studio', message: 'Inkframe Studio ' + currentVersion(), detail: 'Projects save as files in ' + projDir() + ' (change it with File → Choose projects folder) or wherever you pick when saving.' }) }
   ] });
   Menu.setApplicationMenu(Menu.buildFromTemplate(t));
 }

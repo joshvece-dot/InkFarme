@@ -1,5 +1,5 @@
 /* Exposes the same shape as the Claude desktop bridge the studio already understands,
-   so saving goes straight to Documents/Inkframe. */
+   plus a projects API: projects are files in the folder you choose (never app storage). */
 'use strict';
 const { contextBridge, ipcRenderer } = require('electron');
 
@@ -18,6 +18,16 @@ contextBridge.exposeInMainWorld('inkframeDesktop', {
     reveal: p => call('fs:reveal', p)
   },
   saveAs: (name, data) => call('dialog:saveAs', name, toPlain(data)),
+  projects: {
+    dir: () => call('proj:dir'),
+    chooseDir: () => call('proj:chooseDir'),
+    list: () => call('proj:list'),
+    save: o => call('proj:save', o),
+    writeNew: (name, text) => call('proj:writeNew', name, text),
+    open: p => call('proj:open', p),
+    reveal: p => call('proj:reveal', p),
+    forget: p => call('proj:forget', p)
+  },
   permissions: { state: async () => 'granted', request: async names => Object.fromEntries((names || []).map(n => [n, 'granted'])) },
   app: { dock: { setIcon: async () => { } } },
   install: { state: async () => 'installed', request: async () => 'installed' }

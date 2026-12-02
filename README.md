@@ -6,7 +6,7 @@ This folder builds Inkframe Studio as a normal installable app:
 - **Windows:** `.exe` installer (x64 + ARM)
 - **Linux:** `.AppImage`
 
-The app opens in its own window, works fully offline, and saves projects to **Documents/Inkframe** and exports to **Documents/Inkframe/Exports**. It can only read and write inside that folder.
+The app opens in its own window and works fully offline. It is separate from the browser version: projects are saved as `.inkframe.json` files, never in browser storage, and nothing saves automatically — **File → Save** (Cmd/Ctrl+S) writes the file, asking for a name and folder the first time. New projects start in your **projects folder** (Documents/Inkframe until you pick another with **File → Choose projects folder…**). The app only reads and writes inside that folder and files you choose yourself in an Open or Save window.
 
 Claude drawing (prompting frames) is not available in the standalone app — use Inkframe on claude.ai for that. Everything else works.
 
@@ -71,7 +71,7 @@ To publish an update:
 | File | Purpose |
 | --- | --- |
 | `app/index.html` | The complete studio (single file) |
-| `main.js` | Window, menu, and the file bridge fenced to Documents/Inkframe |
+| `main.js` | Window, menu, project files (your projects folder + files you pick), and the export bridge |
 | `preload.js` | Connects the studio's Save/Open/Export to that folder; Mac copy/paste in text fields |
 | `build/icon.png` | App icon (converted for each platform during the build) |
 | `.github/workflows/build.yml` | Builds all three installers on GitHub and publishes a Release for updates |
