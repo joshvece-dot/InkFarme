@@ -1563,7 +1563,7 @@ html.desk [data-claude-chip], html.desk #shotToPrompt, html.desk .claude-only, h
 'use strict';
 /* the standalone desktop app has no Claude drawing: html.desk hides everything Claude */
 const NO_CLAUDE = !!window.inkframeDesktop; if (NO_CLAUDE) document.documentElement.classList.add('desk');
-const APP_VERSION = '1.29.0', APP_BUILD = '2026.12.02.08';
+const APP_VERSION = '1.29.1', APP_BUILD = '2026.12.02.09';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -1794,7 +1794,7 @@ function renderFrame(ctx, fi, o = {}) {
   if (CL && CL.mblur && CL.mblur.on && camMatrix(fi, o)) {
     const sh = clamp((CL.mblur.amount == null ? 50 : CL.mblur.amount) / 100, .02, 1), a = camState(CL, fi - sh / 2), b = camState(CL, fi + sh / 2);
     if (a.sh > 0 || ['x', 'y', 's', 'r'].some(k => Math.abs(a[k] - b[k]) > .01)) {
-      const n = Math.min(live ? 8 : 16, mbCount(a, b, W, H, a.sh * 2)), cw = ctx.canvas.width, chh = ctx.canvas.height, T = mkCanvas(cw, chh), tx = T.getContext('2d'), avg = mbAverager(cw, chh);
+      const n = Math.min(live ? 8 : 16, mbCount(a, b, W, H, a.sh * 2)), cw = ctx.canvas.width, chh = ctx.canvas.height, T = mkCanvas(cw, chh), tx = T.getContext('2d'), avg = mbAverager(cw, chh, 'MBK');
       for (let k = 0; k < n; k++) { tx.setTransform(1, 0, 0, 1, 0, 0); tx.clearRect(0, 0, cw, chh); tx.setTransform(ctx.getTransform()); renderFrame(tx, fi, { ...o, camF: (o.camF != null ? o.camF : fi) + (k / (n - 1) - .5) * sh, noCamMB: true }); avg.add(T); }
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(avg.result(), 0, 0); ctx.restore(); return;
     }
@@ -1818,9 +1818,9 @@ function renderFrame(ctx, fi, o = {}) {
     let clipBase = null;
     if (!clip) base.masks = maskOf[L.id];
     if (clip) { if (!base.dev) { base.dev = cloneCanvas(toDevice(ctx, 'B', base.src, base.t, W, H)); if (base.masks) applyMasks(ctx, base.dev, base.masks, W, H); } clipBase = base.dev; }
-    const blur = L.mblur && L.mblur.on && P.type === 'animation' && !o.noMB && mbMoving(L, fi, clamp((L.mblur.amount == null ? 50 : L.mblur.amount) / 100, .02, 1));
+    const blur = L.mblur && L.mblur.on && P.type === 'animation' && !o.noMB && !(live && !S.playing && S.view && S.view.mbOff) && mbMoving(L, fi, clamp((L.mblur.amount == null ? 50 : L.mblur.amount) / 100, .02, 1));
     const shadow = L.shadow && L.shadow.on && !o.noShadow ? L.shadow : null;
-    if (blur) compositeLayer(ctx, mbLayer(ctx, L, fi, src, W, H), L.blend || 'source-over', L.opacity * (t ? clamp(t.o, 0, 1) : 1), null, W, H, clipBase, maskOf[L.id], true, shadow);
+    if (blur) compositeLayer(ctx, mbLayerDoc(L, fi, src, W, H, live && !S.playing, live && i === S.li && !!S.stroke), L.blend || 'source-over', L.opacity * (t ? clamp(t.o, 0, 1) : 1), null, W, H, clipBase, maskOf[L.id], false, shadow);
     else compositeLayer(ctx, src, L.blend || 'source-over', L.opacity * (t ? clamp(t.o, 0, 1) : 1), t, W, H, clipBase, maskOf[L.id], false, shadow);
   });
   /* while a mask layer is selected, show its paint as a red overlay so you can see what you are masking */
@@ -1856,7 +1856,7 @@ function draw() {
       let g = draw._og.get(f + (off < 0 ? 'p' : 'n'));
       if (!g) {
         g = mkCanvas(W, H); const gx = g.getContext('2d');
-        renderFrame(gx, f, { paper: false, texture: false, ...(S.camView ? {} : { camera: false }) }); // ghosts follow the view: through the camera only when looking through it
+        renderFrame(gx, f, { paper: false, texture: false, noMB: true, ...(S.camView ? {} : { camera: false }) }); /* ghosts skip motion blur */ // ghosts follow the view: through the camera only when looking through it
         gx.globalCompositeOperation = 'source-in'; gx.fillStyle = off < 0 ? '#e5482d' : '#2a7de1'; gx.fillRect(0, 0, W, H);
         draw._og.set(f + (off < 0 ? 'p' : 'n'), g); if (draw._og.size > 12) draw._og.delete(draw._og.keys().next().value);
       }
@@ -3628,15 +3628,15 @@ function mbMoving(L, fi, sh) {
 function mbCount(a, b, W, H, extra) { const R = Math.hypot(W, H) / 2, d = Math.hypot(a.x - b.x, a.y - b.y) + Math.abs(a.r - b.r) * Math.PI / 180 * R * .5 + Math.abs(a.s - b.s) * R + (extra || 0); const n = clamp(Math.ceil(d / 1.5), 3, 32); return n <= 4 ? 4 : n <= 8 ? 8 : n <= 16 ? 16 : 32; }
 /* Averages n (a power of two) device-size pictures without the color drift that adding n faint copies causes in an 8-bit
    canvas: pictures are averaged two at a time (like a tournament bracket), so every step is a near-exact 50/50 mix. */
-function mbAverager(w, h) {
+function mbAverager(w, h, pre = 'MB') { // pre: separate scratch canvases for the camera and for layers (a layer can blur inside a camera blur)
   const slots = [];
   const mix = (a, b, slot) => { const c = devCanvas(slot, w, h), x = c.getContext('2d'); x.globalCompositeOperation = 'lighter'; x.globalAlpha = 128 / 255; x.drawImage(a, 0, 0); x.globalAlpha = 127 / 255; x.drawImage(b, 0, 0); /* canvas alpha is 8-bit: weights 128 + 127 sum to exactly 255/255 */ x.globalAlpha = 1; x.globalCompositeOperation = 'source-over'; return c; };
   let flip = 0;
   return {
     add(pic) {
       let carry = pic, lvl = 0;
-      while (slots[lvl]) { carry = mix(slots[lvl], carry, 'MBc' + (flip ^= 1)); slots[lvl] = null; lvl++; }
-      const keep = devCanvas('MBs' + lvl, w, h); keep.getContext('2d').drawImage(carry, 0, 0); slots[lvl] = keep;
+      while (slots[lvl]) { carry = mix(slots[lvl], carry, pre + 'c' + (flip ^= 1)); slots[lvl] = null; lvl++; }
+      const keep = devCanvas(pre + 's' + lvl, w, h); keep.getContext('2d').drawImage(carry, 0, 0); slots[lvl] = keep;
     },
     result() { return slots[slots.length - 1]; }
   };
@@ -3647,6 +3647,28 @@ function mbLayer(ctx, L, fi, src, W, H) {
   const cw = ctx.canvas.width, ch = ctx.canvas.height, avg = mbAverager(cw, ch);
   for (let k = 0; k < n; k++) { const f = fi + (k / (n - 1) - .5) * sh, s = L.rig && typeof rigLayerCanvas === 'function' ? rigLayerCanvas(L, f) : src; avg.add(s ? toDevice(ctx, 'L', s, tfAt(L, f), W, H) : devCanvas('L', cw, ch)); }
   const R = avg.result(), A = devCanvas('MB', cw, ch); A.getContext('2d').drawImage(R, 0, 0); return A;
+}
+/* the same, worked out once in picture space and kept: redrawing the canvas (zoom, pan, hover, other layers) reuses it.
+   While editing it uses fewer copies (draft); playback, background rendering and exports use the full count. */
+const MBC = new Map();
+const strHash = s => { let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) | 0; return (h >>> 0).toString(36) + s.length; };
+function mbLayerDoc(L, fi, src, W, H, draft, nocache) {
+  const sh = clamp((L.mblur.amount == null ? 50 : L.mblur.amount) / 100, .02, 1);
+  const a = Object.assign({}, KDEF, tfAt(L, fi - sh / 2) || {}), b = Object.assign({}, KDEF, tfAt(L, fi + sh / 2) || {});
+  let n = mbCount(a, b, W, H, L.rig ? 40 : 0); n = L.rig ? Math.min(n, draft ? 4 : 16) : Math.min(n, draft ? 8 : 32);
+  /* a rigged character only changes when its rig or its keys do — drawing on other layers keeps its blur */
+  const ver = L.rig && typeof rigById === 'function' && rigById(L.rig) ? 'r' + rigById(L.rig).ver + ':' + strHash(JSON.stringify([L.keys, L.place || 0, L.fill])) : 't' + S.tick;
+  const key = `${L.id}|${fi}|${ver}|${n}|${sh}|${W}x${H}|${S.P.si}`;
+  if (!nocache && MBC.has(key)) { const v = MBC.get(key); MBC.delete(key); MBC.set(key, v); return v; }
+  const avg = mbAverager(W, H, 'MBL'), tmp = devCanvas('MBT', W, H), tx = tmp.getContext('2d');
+  for (let k = 0; k < n; k++) {
+    const f = fi + (k / (n - 1) - .5) * sh, s = L.rig && typeof rigLayerCanvas === 'function' ? rigLayerCanvas(L, f) : src;
+    tx.setTransform(1, 0, 0, 1, 0, 0); tx.clearRect(0, 0, W, H); if (s) { tx.save(); applyTf(tx, tfAt(L, f), W, H); tx.drawImage(s, 0, 0); tx.restore(); }
+    avg.add(tmp);
+  }
+  const out = cloneCanvas(avg.result());
+  if (!nocache) { MBC.set(key, out); while (MBC.size > 36) MBC.delete(MBC.keys().next().value); }
+  return out;
 }
 let canvasFilterOK = null;
 function featherCanvas(K, r) { /* soft edges: blur the mask (canvas filter, or a smooth downscale where filters are missing) */
@@ -3917,7 +3939,7 @@ const GUIDE = [
     <p><b>Onion skin</b> shows the previous frames in red and the next frames in blue. Set how many with ±1–3. Set speed in <b>File → Project settings</b> (${MOD} ,) or by clicking the <b>fps</b> chip in the timeline bar; 12 is classic “on twos” animation, 24 is film.</p>
     <h3>Keyframes</h3>
     <p>The <b>Keys</b> tab moves, scales, rotates and fades a whole layer over time. Changing any value sets a key (a red diamond) on the current frame; in between, Inkframe tweens with the easing you choose: linear, ease, overshoot, bounce or hold. The <b>Transform</b> tool (K) does the same by dragging on the canvas.</p>
-    <p><b>Motion blur</b> (in the Keys tab) smears a layer along its path on frames where it moves between keyframes — including a rigged character's swinging limbs — and stays sharp where it holds still. <b>Amount</b> is how much of each frame's time the blur covers: 50% looks like film, 100% is a long streak. Turn it on for the <b>camera layer</b> to blur the whole picture while the camera pans, zooms, rotates or shakes. It shows on the canvas, in playback and in every export.</p>
+    <p><b>Motion blur</b> (in the Keys tab) smears a layer along its path on frames where it moves between keyframes — including a rigged character's swinging limbs — and stays sharp where it holds still. <b>Amount</b> is how much of each frame's time the blur covers: 50% looks like film, 100% is a long streak. Turn it on for the <b>camera layer</b> to blur the whole picture while the camera pans, zooms, rotates or shakes. It shows on the canvas (a lighter draft while you edit, worked out once per frame and reused), in playback and in every export at full quality. On a big scene, <b>View → Motion blur while editing</b> turns the on-canvas preview off so editing stays quick; playback and exports still blur.</p>
     <p><b>Drop shadow</b> (under Motion blur) puts a soft shadow under everything on the layer. <b>Angle</b> is the way the shadow falls (0° right, 90° down, 180° left, 270° up), <b>Length</b> how far it reaches, <b>Opacity</b> how dark it is and <b>Feather</b> how soft its edge is. The shadow follows the layer's keyframed moves, masks and motion blur.</p>
     <h3>Claude poses</h3>
     <p><b>Motion → drawings</b> has Claude draw a movement as a series of poses on this layer, each based on the previous one, held for 1–3 frames.</p>`],
@@ -6219,7 +6241,7 @@ function menuDefs() {
     scene: [['Sound tracks…', () => soundDialog()], ['-'], ['New scene', addScene], ['Copy this scene to a new scene', () => duplicateScene()], ['Rename scene…', () => renameScene()], ['Delete scene…', () => deleteScene()], ['-'], ['Previous scene', () => switchScene(S.P.si - 1), 'Alt [', !P || P.si === 0], ['Next scene', () => switchScene(S.P.si + 1), 'Alt ]', !P || !P.scenes || P.si >= P.scenes.length - 1], ['Move scene earlier', () => moveScene(S.P.si, -1), '', !P || P.si === 0], ['Move scene later', () => moveScene(S.P.si, 1), '', !P || !P.scenes || P.si >= P.scenes.length - 1], ['-'], ['Play this scene', () => playStory(false)], ['Play the whole story', () => playStory(true)], ['Export scenes…', exportAnimDialog]],
     select: [['All on this layer', selectContent, `${MOD} A`], ['Entire canvas', selectAllCanvas], ['Deselect', deselect, `${MOD} D`, !sel], ['Invert', invertSel, `${MOD} Shift I`], ['-'], ['Expand…', () => modifySel('expand'), '', !sel], ['Contract…', () => modifySel('contract'), '', !sel], ['Feather…', () => modifySel('feather'), '', !sel], ['Border…', () => modifySel('border'), '', !sel], ['-'], ['Select tool', () => setTool('select'), 'S']],
     filter: [['#Blur'], ['Gaussian blur…', () => adjustDialog('gblur')], ['Motion blur…', () => adjustDialog('mblur')], ['Zoom blur…', () => adjustDialog('rblur')], ['#Sharpen and noise'], ['Sharpen…', () => adjustDialog('sharpen')], ['Unsharp mask…', () => adjustDialog('unsharp')], ['Add noise…', () => adjustDialog('noise')], ['Reduce noise…', () => adjustDialog('median')], ['#Stylise'], ['Pixelate…', () => adjustDialog('pixelate')], ['Emboss…', () => adjustDialog('emboss')], ['Find edges…', () => adjustDialog('edges')], ['Vignette…', () => adjustDialog('vignette')], ['Halftone', () => fxCmd('halftone')], ['Outline', () => fxCmd('outline')], ['Drop shadow', () => fxCmd('shadow')], ['Glow', () => fxCmd('glow')], ['White to transparent', () => fxCmd('whiteToAlpha')]],
-    view: [...(P && P.type === 'storyboard' ? [['Panel numbers', () => { S.view = S.view || {}; S.view.slate = S.view.slate === false; render(); }, '', false, ON(!(S.view && S.view.slate === false))], ['-']] : []), ...(P && P.type === 'animation' && typeof setBgRender === 'function' ? [['Background rendering', () => setBgRender(!S.bgRender), '', false, ON(S.bgRender)], ['-']] : []), ...(P && P.type !== 'free' ? [['View through camera', () => { S.camView = !S.camView; render(); }, '', !camLayer(), ON(S.camView)], ['Frame guide: off', () => { S.view.guide = 'off'; render(); }, '', false, ON(!S.view.guide || S.view.guide === 'off')], ...['16:9', '2.39:1', '1.85:1', '4:3', '1:1', '9:16'].map(g => ['Frame guide: ' + g, () => { S.view.guide = g; render(); }, '', false, ON(S.view.guide === g)]), ['-']] : [['Frame guide: off', () => { S.view.guide = 'off'; render(); }, '', false, ON(!S.view.guide || S.view.guide === 'off')], ...['16:9', '1:1', '4:5', '9:16'].map(g => ['Frame guide: ' + g, () => { S.view.guide = g; render(); }, '', false, ON(S.view.guide === g)]), ['-']]), ['Light theme', () => applyTheme(S.theme === 'dark' ? 'light' : 'dark'), '', false, ON(S.theme === 'light')], ...(anim ? [['Animate workspace', () => setWorkspace(S.ws === 'animate' ? 'draw' : 'animate'), 'F2', false, ON(S.ws === 'animate')], ['Curves window', () => toggleCurves(), '', false, ON(!$('#crvWin').hidden)]] : []), ['-'], ['Zoom in', () => zoomAt(S.zoom * 1.25), `${MOD} =`], ['Zoom out', () => zoomAt(S.zoom / 1.25), `${MOD} −`], ['Fit on screen', fit, `${MOD} 0`], ['Actual pixels (100%)', () => zoomAt(1), `${MOD} 1`], ['-'], ['Mirror view', toggleMirror, 'M', false, ON(S.mirror)], ['Grid', () => toggleView('grid'), `${MOD} '`, false, ON(S.view.grid)], ['Rule of thirds', () => toggleView('thirds'), '', false, ON(S.view.thirds)], ['Safe areas', () => toggleView('safe'), '', false, ON(S.view.safe)], ...(anim ? [['Onion skin', () => { S.onion = !S.onion; $('#tOnion')?.classList.toggle('on', S.onion); render(); }, 'O', false, ON(S.onion)]] : []), ...(P && P.type === 'storyboard' ? [['Board view', () => $('#boardBtn').click()]] : [])],
+    view: [...(P && P.type === 'storyboard' ? [['Panel numbers', () => { S.view = S.view || {}; S.view.slate = S.view.slate === false; render(); }, '', false, ON(!(S.view && S.view.slate === false))], ['-']] : []), ...(P && P.type === 'animation' && typeof setBgRender === 'function' ? [['Background rendering', () => setBgRender(!S.bgRender), '', false, ON(S.bgRender)], ['Motion blur while editing', () => { S.view = S.view || {}; S.view.mbOff = !S.view.mbOff; render(); toast(S.view.mbOff ? 'Motion blur now shows only in playback and exports' : 'Motion blur shows while editing too'); }, '', false, ON(!(S.view && S.view.mbOff))], ['-']] : []), ...(P && P.type !== 'free' ? [['View through camera', () => { S.camView = !S.camView; render(); }, '', !camLayer(), ON(S.camView)], ['Frame guide: off', () => { S.view.guide = 'off'; render(); }, '', false, ON(!S.view.guide || S.view.guide === 'off')], ...['16:9', '2.39:1', '1.85:1', '4:3', '1:1', '9:16'].map(g => ['Frame guide: ' + g, () => { S.view.guide = g; render(); }, '', false, ON(S.view.guide === g)]), ['-']] : [['Frame guide: off', () => { S.view.guide = 'off'; render(); }, '', false, ON(!S.view.guide || S.view.guide === 'off')], ...['16:9', '1:1', '4:5', '9:16'].map(g => ['Frame guide: ' + g, () => { S.view.guide = g; render(); }, '', false, ON(S.view.guide === g)]), ['-']]), ['Light theme', () => applyTheme(S.theme === 'dark' ? 'light' : 'dark'), '', false, ON(S.theme === 'light')], ...(anim ? [['Animate workspace', () => setWorkspace(S.ws === 'animate' ? 'draw' : 'animate'), 'F2', false, ON(S.ws === 'animate')], ['Curves window', () => toggleCurves(), '', false, ON(!$('#crvWin').hidden)]] : []), ['-'], ['Zoom in', () => zoomAt(S.zoom * 1.25), `${MOD} =`], ['Zoom out', () => zoomAt(S.zoom / 1.25), `${MOD} −`], ['Fit on screen', fit, `${MOD} 0`], ['Actual pixels (100%)', () => zoomAt(1), `${MOD} 1`], ['-'], ['Mirror view', toggleMirror, 'M', false, ON(S.mirror)], ['Grid', () => toggleView('grid'), `${MOD} '`, false, ON(S.view.grid)], ['Rule of thirds', () => toggleView('thirds'), '', false, ON(S.view.thirds)], ['Safe areas', () => toggleView('safe'), '', false, ON(S.view.safe)], ...(anim ? [['Onion skin', () => { S.onion = !S.onion; $('#tOnion')?.classList.toggle('on', S.onion); render(); }, 'O', false, ON(S.onion)]] : []), ...(P && P.type === 'storyboard' ? [['Board view', () => $('#boardBtn').click()]] : [])],
     help: [['How to use Inkframe', () => openGuide('start'), 'F1'], ['Keyboard shortcuts', () => openGuide('keys'), '?'], ['Blend modes and pro tools', () => openGuide('pro')], ['-'], ['About Inkframe Studio', () => dialog({ title: 'Inkframe Studio', body: `Version ${APP_VERSION}, build ${APP_BUILD}${OFFLINE ? ' (offline copy)' : ''}.`, buttons: [['Close', true, 'primary']] })]],
   };
 }
