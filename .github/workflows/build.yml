@@ -2,12 +2,6 @@ name: Build Inkframe Studio
 
 on:
   workflow_dispatch:
-    inputs:
-      mac:
-        description: 'Mac build (if it sits at "waiting for a runner", pick a different Mac, or skip it)'
-        type: choice
-        default: macos-14
-        options: [macos-14, macos-15, macos-13, skip]
   push:
     tags: ['v*']
 
@@ -20,6 +14,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - os: macos-14
+            script: dist:mac
           - os: windows-latest
             script: dist:win
           - os: ubuntu-latest
@@ -45,17 +41,14 @@ jobs:
       # lets the app find this repository's releases for updates
       - run: npm pkg set inkframe.updateRepo=${{ github.repository }}
         shell: bash
-      # the Mac app is built as .zip files (Apple silicon and Intel): making a .dmg on GitHub's Macs often hangs.
-      # Each try is limited, so a stuck build is stopped and tried again instead of waiting until the job is cancelled.
+      # macOS runners sometimes fail to make the .dmg ("hdiutil: Resource busy"); try up to 3 times
       - name: Build the installer
         shell: bash
-        timeout-minutes: 30
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
         run: |
-          run() { if command -v gtimeout >/dev/null; then gtimeout 600 "$@"; elif command -v timeout >/dev/null; then timeout 600 "$@"; else "$@"; fi; }
           for i in 1 2 3; do
-            run npm run ${{ matrix.script }} && exit 0
+            npm run ${{ matrix.script }} && exit 0
             echo "::warning::Build attempt $i failed, trying again"
             rm -rf dist; sleep 20
           done
@@ -65,62 +58,12 @@ jobs:
           name: Inkframe-Studio-${{ runner.os }}
           path: |
             dist/*.dmg
-            dist/*-mac.zip
-            dist/*.exe
-            dist/*.AppImage
-          if-no-files-found: error
-
-  build-mac:
-    # its own job so you can pick which Mac runs it (each Mac type is a separate queue on GitHub) or skip it
-    if: ${{ inputs.mac != 'skip' }}
-    runs-on: ${{ inputs.mac || 'macos-14' }}
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@v4
-      # stops the build if app/index.html wasn't replaced (its version must match package.json)
-      - name: Check that app/index.html is the new version
-        shell: bash
-        run: |
-          WANT=$(node -p "require('./package.json').version")
-          HAVE=$(grep -o "APP_VERSION = '[0-9.]*'" app/index.html | head -1 | grep -o "[0-9][0-9.]*" || echo none)
-          if [ "$WANT" != "$HAVE" ]; then
-            echo "::error::app/index.html is version $HAVE but package.json says $WANT. Upload the new index.html into the app folder (replacing app/index.html), then run this again."
-            exit 1
-          fi
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - run: npm install
-      # lets the app find this repository's releases for updates
-      - run: npm pkg set inkframe.updateRepo=${{ github.repository }}
-        shell: bash
-      # the Mac app is built as .zip files (Apple silicon and Intel): making a .dmg on GitHub's Macs often hangs.
-      # Each try is limited, so a stuck build is stopped and tried again instead of waiting until the job is cancelled.
-      - name: Build the installer
-        shell: bash
-        timeout-minutes: 30
-        env:
-          CSC_IDENTITY_AUTO_DISCOVERY: false
-        run: |
-          run() { if command -v gtimeout >/dev/null; then gtimeout 600 "$@"; elif command -v timeout >/dev/null; then timeout 600 "$@"; else "$@"; fi; }
-          for i in 1 2 3; do
-            run npm run dist:mac-zip && exit 0
-            echo "::warning::Build attempt $i failed, trying again"
-            rm -rf dist; sleep 20
-          done
-          exit 1
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Inkframe-Studio-${{ runner.os }}
-          path: |
-            dist/*.dmg
-            dist/*-mac.zip
             dist/*.exe
             dist/*.AppImage
           if-no-files-found: error
 
   release:
-    needs: [build, build-mac]
+    needs: build
     # publish whatever built, so one failed computer type doesn't hold back the others
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
@@ -141,9 +84,9 @@ jobs:
           mkdir -p rel
           cp app/index.html rel/studio.html
           echo "{\"version\":\"$VERSION\",\"shell\":$SHELL_V}" > rel/manifest.json
-          find out -type f \( -name '*.dmg' -o -name '*-mac.zip' -o -name '*.exe' -o -name '*.AppImage' \) -exec cp {} rel/ \;
-          ls rel | grep -qE '\.(dmg|zip|exe|AppImage)$' || { echo "::error::No installer was built, so nothing was published."; exit 1; }
-          ls rel | grep -qE '\.(dmg|zip)$' || echo "::warning::The Mac build failed this time; the release has Windows and Linux only. Run the workflow again to add the Mac app."
+          find out -type f \( -name '*.dmg' -o -name '*.exe' -o -name '*.AppImage' \) -exec cp {} rel/ \;
+          ls rel | grep -qE '\.(dmg|exe|AppImage)$' || { echo "::error::No installer was built, so nothing was published."; exit 1; }
+          ls rel | grep -q '\.dmg$' || echo "::warning::The Mac build failed this time; the release has Windows and Linux only. Run the workflow again to add the Mac app."
           if gh release view "v$VERSION" >/dev/null 2>&1; then
             gh release upload "v$VERSION" rel/* --clobber
           else
