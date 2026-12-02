@@ -2,7 +2,7 @@
 
 This folder builds Inkframe Studio as a normal installable app:
 
-- **Mac:** `.zip` from GitHub (one for Apple silicon, `-arm64-mac.zip`, one for Intel, `-mac.zip`), or a `.dmg` if you build on your Mac
+- **Mac:** `.dmg` (universal, Apple silicon + Intel)
 - **Windows:** `.exe` installer (x64 + ARM)
 - **Linux:** `.AppImage`
 
@@ -24,9 +24,8 @@ The first time you open the app, right-click it in Applications → **Open** →
 
 1. Create a new repository on GitHub and upload everything in this folder (including the hidden `.github` folder).
 2. Open the repository's **Actions** tab → **Build Inkframe Studio** → **Run workflow**.
-3. After about 5–10 minutes, open the finished run and download **Inkframe-Studio-macOS**, **-Windows** or **-Linux** from the *Artifacts* section. Unzip it to get the installer. On a Mac, unzip the app and drag **Inkframe Studio** into Applications.
+3. After about 5–10 minutes, open the finished run and download **Inkframe-Studio-macOS**, **-Windows** or **-Linux** from the *Artifacts* section. Unzip it to get the installer.
 
-**If the Mac build sits at “Waiting for a runner” / “Job is about to start running on the hosted runner”** and is cancelled after about 15 minutes, GitHub never managed to start a Mac for it — none of our build ran. **Run workflow** has a **Mac build** choice: pick a different Mac (macos-14, macos-15 or macos-13 are separate queues), or **skip** to build Windows and Linux only. You can always build the Mac app on your own Mac instead (below).
 
 Pushing a tag such as `v1.18.0` also triggers a build.
 
