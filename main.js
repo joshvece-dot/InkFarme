@@ -42,9 +42,16 @@ const SHELL = (PKG.inkframe && PKG.inkframe.shell) || 1, REPO = PKG.inkframe && 
 const studioDir = () => path.join(app.getPath('userData'), 'studio');
 const verNum = v => String(v || '0').replace(/^v/, '').split('.').map(n => parseInt(n, 10) || 0);
 const newer = (a, b) => { const x = verNum(a), y = verNum(b); for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); } return false; };
-function studioVersion() { try { return fs.readFileSync(path.join(studioDir(), 'version.txt'), 'utf8').trim(); } catch (e) { return null; } }
-function studioPath() { const v = studioVersion(), p = path.join(studioDir(), 'index.html'); return v && newer(v, app.getVersion()) && fs.existsSync(p) ? p : path.join(__dirname, 'app', 'index.html'); }
-const currentVersion = () => { const v = studioVersion(); return v && newer(v, app.getVersion()) ? v : app.getVersion(); };
+/* the version written inside a studio file itself (what its footer shows) — trusted over any label */
+const verCache = new Map();
+function htmlVersion(file) {
+  try { const st = fs.statSync(file), k = file + '|' + st.mtimeMs; if (verCache.has(k)) return verCache.get(k);
+    const m = /APP_VERSION = '([0-9.]+)'/.exec(fs.readFileSync(file, 'utf8')); const v = m ? m[1] : null; verCache.set(k, v); return v; } catch (e) { return null; }
+}
+const bundledStudio = () => path.join(__dirname, 'app', 'index.html'), downloadedStudio = () => path.join(studioDir(), 'index.html');
+/* run whichever studio is newer: the one inside the app, or one downloaded by an update */
+function studioPath() { const d = downloadedStudio(), dv = htmlVersion(d), bv = htmlVersion(bundledStudio()) || app.getVersion(); return dv && newer(dv, bv) ? d : bundledStudio(); }
+const currentVersion = () => htmlVersion(studioPath()) || app.getVersion();
 async function ghJSON(url) { const r = await fetch(url, { headers: { 'User-Agent': 'Inkframe-Studio', Accept: 'application/vnd.github+json' } }); if (!r.ok) throw new Error(r.status === 404 ? 'No releases found — the repository may be private or has no releases yet' : 'GitHub said ' + r.status); return r.json(); }
 async function download(url, dest) {
   const r = await fetch(url, { headers: { 'User-Agent': 'Inkframe-Studio', Accept: 'application/octet-stream' } }); if (!r.ok) throw new Error('Download failed (' + r.status + ')');
@@ -70,10 +77,17 @@ async function checkForUpdates(manual) {
       await shell.openPath(dest); if (process.platform === 'win32') setTimeout(() => app.quit(), 1500);
       return;
     }
-    const st = assets.find(x => x.name === 'studio.html'); if (!st) return;
-    await fsp.mkdir(studioDir(), { recursive: true }); await download(st.browser_download_url, path.join(studioDir(), 'index.html'));
-    await fsp.writeFile(path.join(studioDir(), 'version.txt'), String(man.version || ver));
-    const { response } = await dialog.showMessageBox(win, { type: 'info', buttons: ['Restart now', 'Later'], defaultId: 0, cancelId: 1, message: `Inkframe Studio ${man.version || ver} is ready`, detail: 'Restart to use it. Your work is saved automatically. (If you choose Later, it starts next time.)' });
+    const st = assets.find(x => x.name === 'studio.html'); if (!st) { if (manual) dialog.showMessageBox(win, { type: 'warning', message: 'This release has no studio file', detail: 'Run the GitHub workflow again so the release is complete.' }); return; }
+    await fsp.mkdir(studioDir(), { recursive: true });
+    const tmp = path.join(studioDir(), 'incoming.html'); await download(st.browser_download_url, tmp);
+    const got = htmlVersion(tmp);
+    if (!got || !newer(got, currentVersion())) { /* the release's studio file is not actually newer (e.g. app/index.html wasn't replaced before the build) */
+      await fsp.rm(tmp, { force: true });
+      if (manual) dialog.showMessageBox(win, { type: 'warning', message: 'The update on GitHub is incomplete', detail: `Release ${man.version || ver} contains studio version ${got || 'unknown'}, so there is nothing newer to install. Upload the new index.html into the app folder of the repository and run the workflow again.` });
+      return;
+    }
+    await fsp.rename(tmp, downloadedStudio()); await fsp.rm(path.join(studioDir(), 'version.txt'), { force: true });
+    const { response } = await dialog.showMessageBox(win, { type: 'info', buttons: ['Restart now', 'Later'], defaultId: 0, cancelId: 1, message: `Inkframe Studio ${got} is ready`, detail: 'Restart to use it. Save your work first — nothing saves automatically. (If you choose Later, it starts next time.)' });
     if (response === 0) { app.relaunch(); app.exit(0); }
   } catch (e) { if (manual) dialog.showMessageBox(win, { type: 'warning', message: 'Couldn’t check for updates', detail: String(e.message || e) }); }
   finally { checking = false; }
@@ -206,6 +220,16 @@ ipcMain.handle('proj:open', wrap(async p => {
   const text = await fsp.readFile(abs, 'utf8'); addRecent(abs); return { path: abs, text };
 }));
 ipcMain.handle('proj:reveal', wrap(async p => { if (p) shell.showItemInFolder(allowedProj(p)); else { const d = projDir(); await fsp.mkdir(d, { recursive: true }); await shell.openPath(d); } }));
+ipcMain.handle('proj:rename', wrap(async (p, name) => {
+  const abs = allowedProj(p), base = projName(name), dir = path.dirname(abs);
+  let dest = path.join(dir, base + '.inkframe.json'), n = 2;
+  while (dest !== abs && fs.existsSync(dest)) dest = path.join(dir, `${base} ${n++}.inkframe.json`);
+  const text = await fsp.readFile(abs, 'utf8'); let out = text;
+  try { const o = JSON.parse(text); o.name = String(name).slice(0, 60); out = JSON.stringify(o); } catch (e) { }
+  await atomicWrite(dest, out); if (dest !== abs) await fsp.rm(abs, { force: true });
+  setPref('recent', recentList().map(x => x === abs ? dest : x)); picked.delete(abs); picked.add(dest); return dest;
+}));
+ipcMain.handle('proj:trash', wrap(async p => { const abs = allowedProj(p); await shell.trashItem(abs); setPref('recent', recentList().filter(x => x !== abs)); picked.delete(abs); return true; }));
 ipcMain.handle('proj:forget', wrap(async p => { setPref('recent', recentList().filter(x => x !== p)); }));
 /* macOS needs a menu for Cmd+C/V in text fields; the studio keeps its own shortcuts, so this runs the command directly */
 ipcMain.handle('edit', (_e, cmd) => { const wc = win && win.webContents; if (wc && ['copy', 'cut', 'paste', 'selectAll', 'undo', 'redo'].includes(cmd)) wc[cmd](); });

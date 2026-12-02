@@ -1,7 +1,7 @@
 {
   "name": "inkframe-studio",
   "productName": "Inkframe Studio",
-  "version": "1.27.4",
+  "version": "1.28.0",
   "description": "Storyboards, animation and free drawing \u2014 desktop app",
   "main": "main.js",
   "author": "Inkframe Studio",
@@ -75,7 +75,7 @@
     }
   },
   "inkframe": {
-    "shell": 3,
+    "shell": 4,
     "updateRepo": ""
   }
 }

@@ -1545,7 +1545,7 @@ html.desk [data-claude-chip], html.desk #shotToPrompt, html.desk .claude-only, h
 'use strict';
 /* the standalone desktop app has no Claude drawing: html.desk hides everything Claude */
 const NO_CLAUDE = !!window.inkframeDesktop; if (NO_CLAUDE) document.documentElement.classList.add('desk');
-const APP_VERSION = '1.27.4', APP_BUILD = '2026.12.02.06';
+const APP_VERSION = '1.28.0', APP_BUILD = '2026.12.02.07';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -4083,6 +4083,14 @@ $$('.mode-card').forEach(card => {
   };
   card.querySelector('[data-start]').onclick = go;
 });
+/* a one-line name prompt */
+async function askName(title, value) {
+  const body = document.createElement('div'); body.className = 'adj'; body.innerHTML = '<div class="field"><label for="askNameIn">Name</label><input type="text" id="askNameIn" maxlength="60"></div>';
+  const inp = body.querySelector('input'); inp.value = value || ''; setTimeout(() => { inp.focus(); inp.select(); }, 30);
+  inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') { e.preventDefault(); const b = $('#dlgBtns .primary'); if (b) b.click(); } });
+  const ok = await dialog({ title, body, buttons: [['Cancel', false, 'ghost'], ['Rename', true, 'primary']] });
+  const v = inp.value.trim(); return ok && v ? v.slice(0, 60) : null;
+}
 async function renderRecent() {
   if (DESK()) return renderDeskProjects();
   renderDisk();
@@ -4096,10 +4104,18 @@ async function renderRecent() {
     const open = async () => { const rec = await getProject(el.dataset.id); if (!rec) return toast('Could not open that project'); try { const P = await deserialize(rec.data); S.dirty = false; openEditor(P); setSaveState('Saved in browser'); } catch (e) { toast('That project could not be read'); } };
     el.addEventListener('click', e => { if (e.target.closest('[data-del]')) return; open(); });
     el.addEventListener('keydown', e => { if (e.key === 'Enter') open(); });
-    el.querySelector('[data-del]').onclick = async () => {
+    const del = async () => {
       const v = await ask('Delete this project?', 'It will be removed from this browser. This cannot be undone.', [['Cancel', false, 'ghost'], ['Delete', true, 'primary']]);
       if (v) { await deleteProject(el.dataset.id); renderRecent(); }
     };
+    const rename = async () => {
+      const rec = await getProject(el.dataset.id); if (!rec) return;
+      const n = await askName('Rename Project', rec.name); if (!n || n === rec.name) return;
+      rec.name = n; if (rec.data) rec.data.name = n;
+      await idbDo('readwrite', st => st.put(rec)); toast('Renamed to “' + n + '”'); renderRecent();
+    };
+    el.querySelector('[data-del]').onclick = del;
+    el.addEventListener('contextmenu', e => ctxMenu([['Open', open], ['Rename…', rename], ['-'], ['Delete…', del]], e));
   });
 }
 /* desktop app: the projects folder you chose (plus files you opened from elsewhere) */
@@ -4126,6 +4142,18 @@ async function renderDeskProjects() {
     el.addEventListener('click', e => { if (e.target.closest('[data-show]')) return; open(); });
     el.addEventListener('keydown', e => { if (e.key === 'Enter') open(); });
     el.querySelector('[data-show]').onclick = () => D.reveal(it.path).catch(() => { });
+    const rename = async () => {
+      if (!D.rename) return toast('Install the latest Inkframe app to rename projects');
+      const old = baseName(it.name), n = await askName('Rename Project', old); if (!n || n === old) return;
+      try { const p = await D.rename(it.path, n); const m = deskThumbs(); if (m[it.path]) { deskThumbPut(p, Date.now(), m[it.path].t, m[it.path].y); } toast('Renamed to “' + n + '”'); renderRecent(); }
+      catch (e) { toast('Could not rename: ' + String(e.message || e).slice(0, 80)); }
+    };
+    const del = async () => {
+      if (!D.trash) return toast('Install the latest Inkframe app to delete projects here');
+      const v = await ask('Delete “' + baseName(it.name) + '”?', 'The project file moves to the ' + (navigator.platform.startsWith('Mac') ? 'Trash' : 'Recycle Bin') + ', so you can still get it back from there.', [['Cancel', false, 'ghost'], ['Delete', true, 'primary']]);
+      if (!v) return; try { await D.trash(it.path); toast('Moved to the ' + (navigator.platform.startsWith('Mac') ? 'Trash' : 'Recycle Bin')); renderRecent(); } catch (e) { toast('Could not delete: ' + String(e.message || e).slice(0, 80)); }
+    };
+    el.addEventListener('contextmenu', e => ctxMenu([['Open', open], ['Rename…', rename], ['Show In Folder', () => D.reveal(it.path).catch(() => { })], ['-'], ['Delete…', del]], e));
     box.appendChild(el);
   });
   /* previews not seen yet: read them from the files, one at a time */
@@ -6118,7 +6146,8 @@ function toggleMirror() { S.mirror = !S.mirror; applyView(); toast(S.mirror ? 'M
 function toggleView(k) { S.view[k] = !S.view[k]; render(); }
 let openMenuName = null;
 function showMenu(name, btn, list) {
-  const m = $('#barMenu'), defs = menuDefs();
+  if ($('#barMenu').parentElement !== document.body) document.body.appendChild($('#barMenu')); // so it also shows on the start screen
+  const m = $('#barMenu'), defs = list ? {} : menuDefs(); // a right-click list doesn't need the menu bar (works on the start screen too)
   if (S.P && S.P.type === 'free') delete defs.scene;
   const items = list ? list : name === 'all' ? Object.entries(defs).flatMap(([k, v]) => [['#' + k[0].toUpperCase() + k.slice(1)], ...v]) : defs[name];
   m.innerHTML = items.map((it, i) => it[0] === '-' ? '<hr>' : it[0].startsWith('#') ? `<div class="mh">${esc(it[0].slice(1))}</div>` : `<button type="button" role="menuitem" data-i="${i}" ${it[3] ? 'disabled' : ''}><span class="mck">${it[4] || ''}</span><span class="ml">${esc(it[0].trim())}</span><span class="mk">${esc(it[2] || '')}</span></button>`).join('');

@@ -26,7 +26,9 @@ contextBridge.exposeInMainWorld('inkframeDesktop', {
     writeNew: (name, text) => call('proj:writeNew', name, text),
     open: p => call('proj:open', p),
     reveal: p => call('proj:reveal', p),
-    forget: p => call('proj:forget', p)
+    forget: p => call('proj:forget', p),
+    rename: (p, name) => call('proj:rename', p, name),
+    trash: p => call('proj:trash', p)
   },
   permissions: { state: async () => 'granted', request: async names => Object.fromEntries((names || []).map(n => [n, 'granted'])) },
   app: { dock: { setIcon: async () => { } } },
