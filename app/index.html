@@ -1094,6 +1094,24 @@ html.desk [data-claude-chip], html.desk #shotToPrompt, html.desk .claude-only, h
 .fx-name:hover{background:var(--hover,rgba(255,255,255,.06))}
 .fx-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}.fx-foot .hint{font-size:11px;margin:0}
 #kfLen{width:64px;min-width:64px;font-variant-numeric:tabular-nums;text-align:right;padding-right:6px}
+/* smoke settings */
+.sim-dlg{max-height:min(62vh,620px);overflow-y:auto;padding-right:4px;min-width:min(440px,80vw)}
+.sim-dlg .sim-top{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sim-dlg details{border-top:1px solid var(--line);padding:6px 0 4px}
+.sim-dlg summary{cursor:pointer;font-weight:600;font-size:12.5px;padding:4px 0;text-transform:capitalize}
+.sim-dlg .sl{margin:3px 0}
+.sim-dlg .seg{display:flex;margin:4px 0}.sim-dlg .seg button{flex:1}
+.sim-dlg .sim-row{display:flex;align-items:flex-end;gap:10px}.sim-dlg .sim-row>.sl,.sim-dlg .sim-row>.field{flex:1}
+.sim-dlg input[type=color]{width:44px;height:26px;padding:0;border:1px solid var(--line);border-radius:6px;background:none}
+
+.ps-tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin:-2px 0 12px}
+.ps-tabs button{background:none;border:0;border-bottom:2px solid transparent;padding:6px 12px;font:inherit;font-weight:600;color:var(--muted);cursor:pointer;margin-bottom:-1px}
+.ps-tabs button[aria-selected=true]{color:var(--ink,inherit);border-bottom-color:var(--accent,#2a7de1)}
+.proj-set input[type=color]{width:56px;height:28px;padding:0;border:1px solid var(--line);border-radius:6px;background:none}
+.fx-smoke{margin-top:10px}.fx-smoke .btn{width:100%}
+.sim-pane{max-height:none;overflow:visible;min-width:0;padding-right:0}
+.sim-pane .sim-top{grid-template-columns:1fr}
+.proj-set{min-width:min(460px,80vw)}.proj-set [data-tp]{min-height:150px}.proj-set [data-tp=paper] .field.two{grid-template-columns:1fr auto}
 
 </style>
 
@@ -1432,24 +1450,10 @@ html.desk [data-claude-chip], html.desk #shotToPrompt, html.desk .claude-only, h
       </section>
 
       <section class="pane" data-pane="adjust">
-        <h4>Paper</h4>
-        <div class="field two"><div><label for="paperTex">Texture</label><select id="paperTex"><option value="none">Smooth</option><option value="sketch">Sketch paper</option><option value="cold">Cold-press watercolor</option><option value="canvas">Canvas weave</option><option value="kraft">Kraft fibres</option><option value="newsprint">Newsprint</option></select></div><div><label for="paperColor">Color</label><input type="color" id="paperColor"></div></div>
-        <div class="sl"><label for="paperStr">Strength</label><input type="range" id="paperStr" min="0" max="100"><output id="paperStrOut"></output></div>
         <div class="fx-head"><h4>Layer effects <span id="fxLayerName" class="fx-ln"></span></h4><button class="btn sm" id="fxAdd" type="button">+ Add Effect</button></div>
         <div class="fx-list" id="fxList"></div>
-        <div class="fx-foot"><span class="hint">Applied top to bottom. Drag to reorder, click a name to edit.</span><button class="btn ghost sm" id="fxMerge" type="button" title="Merge into layer: paint the effects into the layer’s drawings and clear the list">Merge</button></div>
-        <h4>Quick effects on the active layer</h4>
-        <div class="fx-grid">
-          <button class="btn sm" data-fx="tint" type="button">Tint with color</button>
-          <button class="btn sm" data-fx="shadow" type="button">Drop shadow</button>
-          <button class="btn sm" data-fx="glow" type="button">Glow</button>
-          <button class="btn sm" data-fx="outline" type="button">Outline</button>
-          <button class="btn sm" data-fx="noise" type="button">Film grain</button>
-          <button class="btn sm" data-fx="halftone" type="button">Halftone</button>
-          <button class="btn sm" data-fx="whiteToAlpha" type="button">White → transparent</button>
-          <button class="btn sm danger" data-fx="clear" type="button">Clear layer</button>
-        </div>
-        <p class="hint">Quick effects and everything in the <b>Image</b> and <b>Filter</b> menus are added to the list above, so you can change them later. With a selection active they paint into the selected pixels instead.</p>
+        <div class="fx-foot" id="fxFoot" hidden><span class="hint">Applied top to bottom. Drag to reorder, click a name to edit.</span><button class="btn ghost sm" id="fxMerge" type="button" title="Merge into layer: paint the effects into the layer’s drawings and clear the list">Merge</button></div>
+        <div class="fx-smoke" id="fxSmoke" hidden></div>
       </section>
 
       <section class="pane" data-pane="history">
@@ -1564,7 +1568,7 @@ html.desk [data-claude-chip], html.desk #shotToPrompt, html.desk .claude-only, h
 'use strict';
 /* the standalone desktop app has no Claude drawing: html.desk hides everything Claude */
 const NO_CLAUDE = !!window.inkframeDesktop; if (NO_CLAUDE) document.documentElement.classList.add('desk');
-const APP_VERSION = '1.29.2', APP_BUILD = '2026.12.02.10';
+const APP_VERSION = '1.31.1', APP_BUILD = '2026.12.02.16';
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -1591,9 +1595,9 @@ const BLENDS = [
 ];
 
 const TYPES = {
-  storyboard: { label: 'Storyboard', hold: false, tabs: [['shot', 'Shot'], ['claude', 'Claude'], ['adjust', 'Paper & FX'], ['history', 'History']], firstTab: 'shot' },
-  animation: { label: 'Animation', hold: true, tabs: [['keys', 'Keys'], ['claude', 'Claude'], ['adjust', 'Paper & FX'], ['history', 'History']], firstTab: 'keys' },
-  free: { label: 'Free Draw', hold: false, tabs: [['adjust', 'Paper & FX'], ['history', 'History'], ['claude', 'Claude']], firstTab: 'adjust' },
+  storyboard: { label: 'Storyboard', hold: false, tabs: [['shot', 'Shot'], ['claude', 'Claude'], ['adjust', 'Effects'], ['history', 'History']], firstTab: 'shot' },
+  animation: { label: 'Animation', hold: true, tabs: [['keys', 'Keys'], ['claude', 'Claude'], ['adjust', 'Effects'], ['history', 'History']], firstTab: 'keys' },
+  free: { label: 'Free Draw', hold: false, tabs: [['adjust', 'Effects'], ['history', 'History'], ['claude', 'Claude']], firstTab: 'adjust' },
 };
 
 /* ---------- state ---------- */
@@ -1812,14 +1816,14 @@ function renderFrame(ctx, fi, o = {}) {
     const clip = !!L.clip && i > 0;
     if (!clip) base = { visible: L.visible, src: null, t: null, dev: null };
     if (!L.visible || (clip && !base.visible)) return;
-    let src = layerSource(L, i, fi, live, W, H); const t = tfAt(L, fi);
+    let src = layerSource(L, i, fi, live, W, H); const t = L.sim ? simTf(L, fi) : tfAt(L, fi); // a simulation layer's X/Y move its source; its scale and rotation turn the picture round the source
     if (src && L.fx && L.fx.length && !o.noFx && !(live && i === S.li && (S.stroke || (typeof G !== 'undefined' && G)))) src = fxApplied(L, src); // layer effects (shown raw while you draw on it)
     if (!clip) { base.src = src; base.t = t; }
     if (!src || (clip && !base.src)) return;
     let clipBase = null;
     if (!clip) base.masks = maskOf[L.id];
     if (clip) { if (!base.dev) { base.dev = cloneCanvas(toDevice(ctx, 'B', base.src, base.t, W, H)); if (base.masks) applyMasks(ctx, base.dev, base.masks, W, H); } clipBase = base.dev; }
-    const blur = L.mblur && L.mblur.on && P.type === 'animation' && !o.noMB && !(live && !S.playing && S.view && S.view.mbOff) && mbMoving(L, fi, clamp((L.mblur.amount == null ? 50 : L.mblur.amount) / 100, .02, 1));
+    const blur = !L.sim && L.mblur && L.mblur.on && P.type === 'animation' && !o.noMB && !(live && !S.playing && S.view && S.view.mbOff) && mbMoving(L, fi, clamp((L.mblur.amount == null ? 50 : L.mblur.amount) / 100, .02, 1));
     const shadow = L.shadow && L.shadow.on && !o.noShadow ? L.shadow : null;
     if (blur) compositeLayer(ctx, mbLayerDoc(L, fi, src, W, H, live && !S.playing, live && i === S.li && !!S.stroke), L.blend || 'source-over', L.opacity * (t ? clamp(t.o, 0, 1) : 1), null, W, H, clipBase, maskOf[L.id], false, shadow);
     else compositeLayer(ctx, src, L.blend || 'source-over', L.opacity * (t ? clamp(t.o, 0, 1) : 1), t, W, H, clipBase, maskOf[L.id], false, shadow);
@@ -1871,6 +1875,7 @@ function draw() {
   if (typeof drawOverlays === 'function') drawOverlays(vctx);
   if (typeof drawRigPose === 'function') drawRigPose();
   if (typeof drawCamOverlay === 'function') drawCamOverlay();
+  if (typeof drawSimOverlay === 'function') drawSimOverlay(vctx);
   vctx.restore();
   if (S.P.type === 'storyboard' && !(S.view && S.view.slate === false)) drawSlate(vctx, slateText(S.P.frames[S.fi], S.fi), vctx.canvas.width, vctx.canvas.height);
 }
@@ -1916,9 +1921,9 @@ function celThumbDraw(L, fi) {
   const sc = Math.min(cw / P.w, chh / P.h), w = Math.max(1, Math.round(P.w * sc)), h = Math.max(1, Math.round(P.h * sc));
   const ox = Math.floor((cw - w) / 2), oy = Math.floor((chh - h) / 2);
   x.fillStyle = thumbChecker(x); x.fillRect(ox, oy, w, h);
-  const r = L.rig ? (typeof rigLayerCanvas === 'function' && rigLayerCanvas(L, fi) ? { cel: { c: rigLayerCanvas(L, fi) }, rig: true } : null) : getCel(L, fi, false);
+  const r = L.sim ? (typeof simFrame === 'function' ? { cel: { c: simFrame(L, fi) }, sim: true } : null) : L.rig ? (typeof rigLayerCanvas === 'function' && rigLayerCanvas(L, fi) ? { cel: { c: rigLayerCanvas(L, fi) }, rig: true } : null) : getCel(L, fi, false);
   if (r) { /* one scaled draw straight into the little thumbnail (no full-size copies) */
-    const t = typeof tfAt === 'function' ? tfAt(L, fi) : null;
+    const t = L.sim ? simTf(L, fi) : typeof tfAt === 'function' ? tfAt(L, fi) : null;
     x.save(); x.beginPath(); x.rect(ox, oy, w, h); x.clip(); x.translate(ox, oy); x.scale(w / P.w, h / P.h); x.imageSmoothingQuality = 'high';
     if (t && (t.x || t.y || t.r || (t.s != null && t.s !== 1))) applyTf(x, t, P.w, P.h);
     x.drawImage(r.cel.c, 0, 0); x.restore();
@@ -1997,7 +2002,7 @@ async function idbDo(mode, fn) {
 }
 function serSpill(c) { return c.spill && c.spill.c ? { spill: { k: c.spill.k, x: c.spill.x, y: c.spill.y, png: c.spill.c.toDataURL('image/png') } } : {}; }
 function serLayers(frames, layers) {
-  return layers.map(L => ({ id: L.id, name: L.name, visible: L.visible, opacity: L.opacity, blend: L.blend, locked: L.locked, ai: !!L.ai, lockAlpha: !!L.lockAlpha, clip: !!L.clip, rig: L.rig || null, place: L.place || null, mask: L.mask || null, cam: !!L.cam, colorFill: !!L.colorFill, fx: L.fx && L.fx.length ? L.fx : undefined, shadow: L.shadow || null, mblur: L.mblur || null, keys: L.keys,
+  return layers.map(L => ({ id: L.id, name: L.name, visible: L.visible, opacity: L.opacity, blend: L.blend, locked: L.locked, ai: !!L.ai, lockAlpha: !!L.lockAlpha, clip: !!L.clip, rig: L.rig || null, place: L.place || null, mask: L.mask || null, cam: !!L.cam, colorFill: !!L.colorFill, sim: L.sim || undefined, fx: L.fx && L.fx.length ? L.fx : undefined, shadow: L.shadow || null, mblur: L.mblur || null, keys: L.keys,
     cels: Object.fromEntries(Object.entries(L.cels).filter(([fid]) => frames.some(f => f.id === fid)).map(([fid, c]) => [fid, c.objs && c.objs.length ? { png: (c.base || mkCanvas(c.c.width, c.c.height)).toDataURL('image/png'), objs: serObjs(c.objs), svg: c.svg || null, prompt: c.prompt || null, ...serSpill(c) } : { png: c.c.toDataURL('image/png'), svg: c.svg || null, prompt: c.prompt || null, ...serSpill(c) }])) }));
 }
 function serialize(P) {
@@ -2022,7 +2027,7 @@ async function deserialize(o) {
   const w = clamp(o.w | 0, 16, 4096), h = clamp(o.h | 0, 16, 4096);
   const P = { id: String(o.id || uid()), name: String(o.name || 'Untitled'), type: o.type, w, h, fps: clamp(+o.fps || 12, 1, 60), hold: !!o.hold, paper: Object.assign({ tex: 'none', color: '#ffffff', str: .35 }, o.paper || {}), created: o.created || Date.now(), updated: o.updated || Date.now(), frames: o.frames.map(f => ({ id: String(f.id), shot: Object.assign(newFrame().shot, f.shot || {}) })), layers: [] };
   for (const l of o.layers) {
-    const L = newLayer(String(l.name || 'Layer'), { id: String(l.id || uid()), visible: l.visible !== false, opacity: clamp(+l.opacity, 0, 1), blend: BLENDS.some(b => b[0] === l.blend) ? l.blend : 'source-over', locked: !!l.locked, ai: !!l.ai, lockAlpha: !!l.lockAlpha, clip: !!l.clip, rig: l.rig ? String(l.rig) : null, place: cleanPlace(l.place), mask: cleanMask(l.mask), colorFill: !!l.colorFill, fx: Array.isArray(l.fx) ? l.fx.filter(e => e && typeof e.k === 'string' && typeof ADJ !== 'undefined' && ADJ[e.k] && e.p && typeof e.p === 'object').map(e => ({ id: String(e.id || uid()), k: e.k, p: e.p, on: e.on !== false })) : [], shadow: l.shadow && typeof l.shadow === 'object' ? { on: !!l.shadow.on, angle: ((+l.shadow.angle || 0) % 360 + 360) % 360, length: clamp(+l.shadow.length || 0, 0, 500), opacity: clamp(l.shadow.opacity == null ? 50 : +l.shadow.opacity || 0, 0, 100), feather: clamp(+l.shadow.feather || 0, 0, 200) } : null, mblur: l.mblur && typeof l.mblur === 'object' ? { on: !!l.mblur.on, amount: clamp(+l.mblur.amount || 50, 1, 100) } : null, keys: Array.isArray(l.keys) ? l.keys.map(k => ({ f: k.f | 0, x: +k.x || 0, y: +k.y || 0, s: +k.s || 1, r: +k.r || 0, o: k.o == null ? 1 : +k.o, ease: EASE[k.ease] || k.ease === 'custom' ? k.ease : 'linear', ...(Array.isArray(k.bez) && k.bez.length === 4 ? { bez: k.bez.map(v => clamp(+v || 0, -2, 3)) } : {}), ...(k.pose && typeof k.pose === 'object' ? { pose: cleanPose(k.pose) } : {}), ...(k.po ? { po: true } : {}), ...(k.sh ? { sh: clamp(+k.sh || 0, 0, 500) } : {}) })) : [], cam: !!l.cam });
+    const L = newLayer(String(l.name || 'Layer'), { id: String(l.id || uid()), visible: l.visible !== false, opacity: clamp(+l.opacity, 0, 1), blend: BLENDS.some(b => b[0] === l.blend) ? l.blend : 'source-over', locked: !!l.locked, ai: !!l.ai, lockAlpha: !!l.lockAlpha, clip: !!l.clip, rig: l.rig ? String(l.rig) : null, place: cleanPlace(l.place), mask: cleanMask(l.mask), colorFill: !!l.colorFill, sim: typeof simClean === 'function' ? simClean(l.sim) || undefined : undefined, fx: Array.isArray(l.fx) ? l.fx.filter(e => e && typeof e.k === 'string' && typeof ADJ !== 'undefined' && ADJ[e.k] && e.p && typeof e.p === 'object').map(e => ({ id: String(e.id || uid()), k: e.k, p: e.p, on: e.on !== false })) : [], shadow: l.shadow && typeof l.shadow === 'object' ? { on: !!l.shadow.on, angle: ((+l.shadow.angle || 0) % 360 + 360) % 360, length: clamp(+l.shadow.length || 0, 0, 500), opacity: clamp(l.shadow.opacity == null ? 50 : +l.shadow.opacity || 0, 0, 100), feather: clamp(+l.shadow.feather || 0, 0, 200) } : null, mblur: l.mblur && typeof l.mblur === 'object' ? { on: !!l.mblur.on, amount: clamp(+l.mblur.amount || 50, 1, 100) } : null, keys: Array.isArray(l.keys) ? l.keys.map(k => ({ f: k.f | 0, x: +k.x || 0, y: +k.y || 0, s: +k.s || 1, r: +k.r || 0, o: k.o == null ? 1 : +k.o, ease: EASE[k.ease] || k.ease === 'custom' ? k.ease : 'linear', ...(Array.isArray(k.bez) && k.bez.length === 4 ? { bez: k.bez.map(v => clamp(+v || 0, -2, 3)) } : {}), ...(k.pose && typeof k.pose === 'object' ? { pose: cleanPose(k.pose) } : {}), ...(k.po ? { po: true } : {}), ...(k.sh ? { sh: clamp(+k.sh || 0, 0, 500) } : {}) })) : [], cam: !!l.cam });
     for (const [fid, c] of Object.entries(l.cels || {})) {
       if (typeof c.png !== 'string' || !c.png.startsWith('data:image/')) continue;
       const cv = mkCanvas(w, h);
@@ -2578,7 +2583,7 @@ async function buildOfflineHTML() {
   let html; try { html = await get('index.html'); } catch (e) { html = await get('./'); }
   const css = await get('app.css');
   html = html.replace(/<link rel="stylesheet" href="app\.css">/, () => '<style>\n' + css + '\n</style>');
-  for (const f of ['core.js', 'brushes.js', 'files.js', 'ai.js', 'import.js', 'select.js', 'blend.js', 'help.js', 'ui.js', 'pro.js', 'anim.js', 'scenes.js', 'video.js', 'objects.js', 'rig.js', 'rigx.js', 'clip.js', 'masks.js', 'audio.js', 'camera.js', 'playback.js', 'library.js']) {
+  for (const f of ['core.js', 'brushes.js', 'files.js', 'ai.js', 'import.js', 'select.js', 'blend.js', 'help.js', 'ui.js', 'pro.js', 'anim.js', 'scenes.js', 'video.js', 'objects.js', 'rig.js', 'rigx.js', 'clip.js', 'masks.js', 'audio.js', 'camera.js', 'playback.js', 'library.js', 'sim.js']) {
     const js = (await get(f)).replace(/<\/script/gi, '<\\/script');
     html = html.replace(`<script src="${f}"><\/script>`, () => '<script>\n' + js + '\n<\/script>');
   }
@@ -3720,6 +3725,7 @@ function compositeLayer(ctx, src, mode, alpha, t, W, H, clipBase, masks, devSrc,
 
 /* the pixels a layer shows on a frame, including a live stroke, a move, a filter preview or a floating selection */
 function layerSource(L, i, fi, live, W, H) {
+  if (L.sim) return typeof simFrame === 'function' ? simFrame(L, fi) : null;
   if (L.rig) return typeof rigLayerCanvas === 'function' ? rigLayerCanvas(L, fi) : null;
   const r = getCel(L, fi, false), active = live && i === S.li && fi === S.fi, st = active ? S.stroke : null;
   let src = r ? r.cel.c : null;
@@ -3816,10 +3822,21 @@ const GUIDE = [
     <h3>Panels</h3>
     <p>New, Duplicate, move earlier/later and Delete sit above the strip. <b>Board view</b> shows every panel with editable notes. <b>Play animatic</b> (between the arrows that move a panel earlier or later) plays panels for their durations, acting out each panel's <b>Camera move</b> on the picture — pan, tilt, truck and crane slide it (set which way with <b>Direction</b>), dolly and zoom push in or out, handheld shakes, steadicam drifts and a whip pan smears off to the next shot — and the same moves go into exported animatics;, with dialogue as subtitles and dissolves or fades where set.</p>
     <p>Use the <b>Arrow</b> shape in red to mark camera and character movement, as on paper boards.</p>`],
-  ['effects', 'Layer effects', `
-    <p>Effects live on a layer in <b>Paper &amp; FX → Layer effects</b>, and the original drawing is never changed, so you can come back and change them any time. They apply to every frame of the layer and to exports.</p>
+  ['smoke', 'Smoke, fire and water', `
+    <p>Animation projects can add <b>smoke</b>, <b>fire</b> and <b>water</b> layers (Layer → Add Smoke / Fire / Water Layer). They aren't drawn — each is a small simulation that runs from the first frame forward exactly the same way every time, so scrubbing, playback and exports always match.</p>
     <ul>
-      <li>Add one with <b>+ Add Effect</b>, a <b>Quick effect</b> button, or anything in the <b>Image</b> and <b>Filter</b> menus (Levels, Curves, Hue/Saturation, blurs, Glow, Outline, Drop shadow, Halftone…).</li>
+      <li><b>Presets</b> — smoke: Chimney, Campfire smoke, Steam, Thin wisp, Dust cloud, Explosion smoke. Fire: Campfire, Torch, Candle, Bonfire, Wall of fire, Fireball. Water: Faucet, Fountain, Hose spray, Waterfall, Splash, Rain, Drips.</li>
+      <li>Each has two <b>looks</b>: <b>Realistic</b> (soft smoke; glowing fire that's hottest where it's densest; clear water with a lit top edge) or <b>Cartoon</b> (flat colors with an outline — round smoke puffs, layered yellow/orange/red flame tongues, blue water with a highlight and shade).</li>
+      <li><b>Source</b>: a point, line or area. Click <b>Pick On Canvas</b> to place it, or move it over time with the layer's X/Y keys (Transform tool or Keys tab) — the effect trails behind as it moves. The layer's <b>Scale</b> and <b>Rotation</b> keys size and turn the whole effect round its source (sideways fire, a tilted waterfall), and can be animated too.</li>
+      <li><b>Emission</b>: a steady <b>stream</b> (how many per second, and how long it's already been flowing at frame 1) or a single <b>burst</b> at a start frame.</li>
+      <li><b>Motion</b>: direction, spread, speed, wind and swirl. Smoke and fire <b>rise</b>; fire also <b>flickers</b>. Water falls with <b>gravity</b> and can <b>splash on the ground</b> — click <b>Pick Ground</b> to set where the ground is (shown as a line while the layer is selected) and set how much it bounces. Drops that touch merge, so a stream pours as one.</li>
+      <li><b>Look</b>: lifetime, sizes, opacity and colors (fire has core, middle and edge colors and a glow). <b>New Variation</b> keeps the settings but changes the particles. <b>Quality</b> sets the resolution it's drawn at — Draft is quickest.</li>
+      <li>To keep things quick, each frame is worked out once and kept, and drawn at reduced resolution. Opacity, blend modes, masks and layer effects work on these like any layer (try the <b>Add</b> or <b>Screen</b> blend mode for fire over a dark scene). With one selected, the <b>Effects</b> tab has a settings button that opens its window again (or right-click the layer).</li>
+    </ul>`],
+  ['effects', 'Layer effects', `
+    <p>Effects live on a layer in the <b>Effects</b> tab → <b>Layer effects</b>, and the original drawing is never changed, so you can come back and change them any time. They apply to every frame of the layer and to exports.</p>
+    <ul>
+      <li>Add one with <b>+ Add Effect</b> or anything in the <b>Image</b> and <b>Filter</b> menus (Levels, Curves, Hue/Saturation, blurs, Glow, Outline, Drop shadow, Halftone…).</li>
       <li>Effects apply <b>top to bottom</b> — drag a row by its grip to change the order. Click a name to reopen it with its settings, the eye to hide it, ✕ to remove it. Everything can be undone.</li>
       <li>While an effect window is open it doesn't dim the canvas, and you can <b>drag it by its title</b> to see what's behind it.</li>
       <li><b>Merge</b> paints the effects into the layer's drawings for good and clears the list.</li>
@@ -3964,8 +3981,8 @@ const GUIDE = [
       <li><b>Text</b> click, type, press Enter (Shift+Enter for a new line). Pick from 24 fonts — hover a font in the list to preview it on the text you are typing or the text objects you have picked — set the text color, and give it a colored background box or none. Size follows the brush size. Picked text objects can change font and background later.</li>
       <li><b>Eyedropper</b> picks any color on the canvas.</li>
     </ul>
-    <h3>Adjust tab</h3>
-    <p>Pick a <b>paper</b> color and texture (sketch, watercolor, canvas, kraft, newsprint). Preview blur, brightness, contrast, saturation and hue on the active layer, then <b>Apply</b>. <b>Effects</b> include tint, drop shadow, glow, outline, greyscale, invert, film grain, halftone, flips, white → transparent and clear.</p>`],
+    <h3>Effects tab</h3>
+    <p>The <b>Effects</b> tab lists the active layer’s effects and stays empty until you add one with <b>+ Add Effect</b> (or from the <b>Image</b> and <b>Filter</b> menus). Paper color and texture are in <b>File → Project Settings → Paper</b>. On a smoke, fire or water layer it shows a button that opens that layer's settings.</p>`],
   ['objects', 'Editing drawn objects', `
     <p>Everything you draw is kept as an editable <b>object</b>: each brush or eraser stroke, shape, paint-bucket fill and piece of text. Pick them later with the <b>Object</b> tool (A) and change them without redrawing.</p>
     <ul class="g-list">
@@ -4038,7 +4055,7 @@ const GUIDE = [
     <ul class="g-list">
       <li><b>Opacity</b> and <b>blend modes</b> (Multiply, Screen, Overlay, Color and 12 more) work like Photoshop.</li>
       <li><b>Duplicate</b> copies a layer with all its drawings and keys; <b>Merge down</b> flattens it into the one below.</li>
-      <li><b>White → transparent</b> (Adjust tab) turns a white-paper drawing into clean line art.</li>
+      <li><b>White → transparent</b> (Effects tab) turns a white-paper drawing into clean line art.</li>
     </ul>`],
   ['claude', 'Drawing with Claude', `
     <p>Inkframe asks Claude, through your own Claude account, to draw frames as vector sketches that land on their own layer for you to paint over. Press <b>Connect Claude</b> once to give permission. Requests count toward your Claude plan.</p>
@@ -4053,7 +4070,7 @@ const GUIDE = [
     <p>Claude drawing needs this page open on claude.ai or in the installed desktop app while signed in. The offline download works without it.</p>`],
   ['files', 'Saving, files and the app', `
     <h3>Project settings</h3>
-    <p><b>File → Project settings…</b> (${MOD} ,) sets the project name, the <b>canvas size</b> — HD 720p, Full HD 1080p, 4K UHD, vertical and square video sizes, the film and board shapes, drawing sizes or any custom size, either scaling the artwork to fit or keeping it the same size — and, for animations, the <b>frame rate</b>, loop playback and background rendering. Size changes can be undone.</p>
+    <p><b>File → Project settings…</b> (${MOD} ,) sets the project name, the <b>canvas size</b> — HD 720p, Full HD 1080p, 4K UHD, vertical and square video sizes, the film and board shapes, drawing sizes or any custom size, either scaling the artwork to fit or keeping it the same size — and, for animations, the <b>frame rate</b>, loop playback and background rendering. The <b>Paper</b> tab sets the paper texture, its color and how strongly the texture shows. Size and paper changes can be undone.</p>
     <h3>Saving</h3>
     <ul class="g-list">
       <li><b>Nothing saves automatically.</b> The top bar says <i>Unsaved changes</i> until you save, and Inkframe asks before you leave a project or close the window with unsaved work.</li>
@@ -4516,6 +4533,8 @@ function colorRoute() {
   return ci;
 }
 function toolDown(e) {
+  if (typeof simPickLid !== 'undefined' && simPickLid && simPickAt(docPt(e))) return; // placing a smoke source
+  { const L = L_(); if (L && L.sim && !['transform', 'hand', 'picker', 'move'].includes(S.tool)) { toast('A ' + simKind(L.sim).n.toLowerCase() + ' layer is simulated, not drawn — open its settings from the Effects tab, or move its source with the Transform tool'); return; } }
   const ci = colorRoute();
   if (ci == null) return toolDownOn(e);
   const back = S.li; S.li = ci; S.colorRouted = back;
@@ -5266,14 +5285,9 @@ $('#keyList').onclick = e => { const b = e.target.closest('[data-f]'); if (b) go
 
 /* ================= ADJUST PANE ================= */
 function syncAdjust() {
-  const p = S.P.paper;
-  $('#paperTex').value = p.tex; $('#paperColor').value = p.color; $('#paperStr').value = Math.round(p.str * 100); $('#paperStrOut').textContent = Math.round(p.str * 100) + '%';
   $$('[data-flt]').forEach(r => { r.value = r.defaultValue; r.nextElementSibling.textContent = r.value; });
   S.preview = '';
 }
-$('#paperTex').onchange = e => { S.P.paper.tex = e.target.value; markDirty(); render(); };
-$('#paperColor').oninput = e => { S.P.paper.color = e.target.value; markDirty(); render(); };
-$('#paperStr').oninput = e => { S.P.paper.str = +e.target.value / 100; $('#paperStrOut').textContent = e.target.value + '%'; markDirty(); render(); };
 const filterStr = () => {
   const v = k => +$(`[data-flt="${k}"]`).value; const parts = [];
   if (v('blur')) parts.push(`blur(${v('blur')}px)`); if (v('brightness') !== 100) parts.push(`brightness(${v('brightness')}%)`);
@@ -5380,7 +5394,7 @@ function buildTimeline() {
     const celAt = i => L.cels[P.frames[i].id], isBlank = c => { if (!c.blank) return false; if (celIsEmpty(c)) return true; delete c.blank; return false; };
     let hasPrev = false, prevBlank = false;
     for (let i = 0; i < n; i++) {
-      const c = celAt(i), own = !!c; if (own) { hasPrev = true; prevBlank = isBlank(c); }
+      const c = L.sim ? (i === 0 ? true : null) : celAt(i), own = !!c; if (own) { hasPrev = true; prevBlank = L.sim ? false : isBlank(c); } // a smoke layer runs the whole length
       const run = hasPrev && !prevBlank, end = run && (i === n - 1 || !!celAt(i + 1));
       const cls = ['tl-cell', own ? (prevBlank ? 'cel blank' : 'cel') : (run ? 'held' : ''), end ? 'end' : '', keys.has(i) ? 'key' : '', (li === S.li && i === S.fi) ? 'sel' : '', (i + 1) % 5 === 0 ? 'm5' : ''].filter(Boolean).join(' ');
       gh += `<div class="${cls}" data-f="${i}"></div>`;
@@ -5978,7 +5992,7 @@ function combineLut(master, ch) { if (!ch) return master; const l = new Uint8Cla
 async function adjustDialog(key, opts = {}) {
   const A = ADJ[key], L0 = L_();
   /* with a selection on this layer the change is painted into the pixels (only there); otherwise it becomes a
-     layer effect, kept in Paper & FX where it can be edited, hidden, reordered or removed later */
+     layer effect, kept in Effects where it can be edited, hidden, reordered or removed later */
   const selOn = !!(S.sel && L0 && S.sel.lid === L0.id), fxMode = !selOn && fxLayerOk(L0) && !opts.destructive;
   let cel = null, orig, entry = null, isNew = true, before = null;
   if (!fxMode) { cel = activeCelOrWarn(); if (!cel) return; orig = cloneCanvas(cel.c); }
@@ -5998,7 +6012,7 @@ async function adjustDialog(key, opts = {}) {
   (A.ctl || []).forEach(([k, l, mn, mx, def, st]) => { html += `<div class="sl"><label for="adj_${k}">${esc(l)}</label><input type="range" id="adj_${k}" data-k="${k}" min="${mn}" max="${mx}" step="${st || 1}" value="${p[k]}"><output>${p[k]}</output></div>`; });
   (A.chk || []).forEach(([k, l]) => { html += `<label class="ochk"><input type="checkbox" data-c="${k}" ${p[k] ? 'checked' : ''}> ${esc(l)}</label>`; });
   html += `<label class="ochk"><input type="checkbox" id="adjPrev" checked> Preview</label>`;
-  html += fxMode ? `<p class="hint">${isNew ? 'Adds' : 'Edits'} a layer effect on “${esc(L0.name)}” — every frame, kept editable in <b>Paper &amp; FX</b>. Drag this window by its title to see behind it.</p>` : selOn ? '<p class="hint">Only the selected area changes (painted into the drawing).</p>' : '';
+  html += fxMode ? `<p class="hint">${isNew ? 'Adds' : 'Edits'} a layer effect on “${esc(L0.name)}” — every frame, kept editable in <b>Effects</b>. Drag this window by its title to see behind it.</p>` : selOn ? '<p class="hint">Only the selected area changes (painted into the drawing).</p>' : '';
   body.innerHTML = html;
   if (A.hist) drawHist(body.querySelector('.hist-cv'), histogram(orig));
   let tm = 0, preview = true;
@@ -6019,7 +6033,7 @@ async function adjustDialog(key, opts = {}) {
     entry.on = true; entry.p = JSON.parse(JSON.stringify(p));
     const after = JSON.parse(JSON.stringify(L.fx)), prior = isNew ? after.filter(e => e.id !== entry.id) : after.map(e => e.id === entry.id ? before : e);
     pushUndo({ label: (isNew ? 'Add ' : 'Edit ') + A.title, undo: () => fxPut(lid, prior), redo: () => fxPut(lid, after) });
-    markDirty(); render(); syncFxList(); if (isNew) toast(A.title + ' added to “' + L.name + '” — edit it any time in Paper & FX');
+    markDirty(); render(); syncFxList(); if (isNew) toast(A.title + ' added to “' + L.name + '” — edit it any time in Effects');
     return;
   }
   if (ok) {
@@ -6115,7 +6129,14 @@ async function projectSettingsDialog() {
   const anim = P.type === 'animation', all = SIZE_PRESETS.flatMap(g => g[1]);
   const cur = all.find(([w, h]) => w === P.w && h === P.h);
   const body = document.createElement('div'); body.className = 'adj proj-set';
+  const pp = P.paper, paperBefore = { ...pp };
   body.innerHTML = `
+    <div class="ps-tabs" role="tablist"><button type="button" role="tab" data-t="gen" aria-selected="true">General</button><button type="button" role="tab" data-t="paper" aria-selected="false">Paper</button></div>
+    <div data-tp="paper" hidden>
+      <div class="field two"><div><label for="psPaperTex">Texture</label><select id="psPaperTex"><option value="none">Smooth</option><option value="sketch">Sketch paper</option><option value="cold">Cold-press watercolor</option><option value="canvas">Canvas weave</option><option value="kraft">Kraft fibres</option><option value="newsprint">Newsprint</option></select></div><div><label for="psPaperColor">Paper color</label><input type="color" id="psPaperColor"></div></div>
+      <div class="sl"><label for="psPaperStr">Texture strength</label><input type="range" id="psPaperStr" min="0" max="100"><output></output></div>
+      <p class="hint">The paper sits under every layer and shows in exports. Changes preview on the canvas as you make them.</p></div>
+    <div data-tp="gen">
     <div class="field"><label for="psName">Project name</label><input type="text" id="psName" maxlength="60"></div>
     <div class="field"><label for="psSize">Canvas size</label>
       <select id="psSize">${SIZE_PRESETS.map(([g, l]) => `<optgroup label="${g}">${l.map(([w, h, n]) => `<option value="${w}x${h}">${n} — ${w} × ${h}</option>`).join('')}</optgroup>`).join('')}<option value="custom">Custom size…</option></select></div>
@@ -6127,7 +6148,12 @@ async function projectSettingsDialog() {
     <div class="field"><label>Playback</label>
       <label class="ochk"><input type="checkbox" id="psLoop" ${S.loop ? 'checked' : ''}> Loop playback</label>
       ${typeof setBgRender === 'function' ? `<label class="ochk"><input type="checkbox" id="psBg" ${S.bgRender ? 'checked' : ''}> Background rendering — draw frames ahead so heavy scenes play at full speed</label>` : ''}</div>` : ''}
-    <p class="hint">${esc(TYPES[P.type].label)} · ${P.layers.length} layer${P.layers.length === 1 ? '' : 's'}${P.scenes && P.scenes.length > 1 ? ' · ' + P.scenes.length + ' scenes' : ''} · ${P.frames.length} ${P.type === 'storyboard' ? 'panel' : 'frame'}${P.frames.length === 1 ? '' : 's'}</p>`;
+    <p class="hint">${esc(TYPES[P.type].label)} · ${P.layers.length} layer${P.layers.length === 1 ? '' : 's'}${P.scenes && P.scenes.length > 1 ? ' · ' + P.scenes.length + ' scenes' : ''} · ${P.frames.length} ${P.type === 'storyboard' ? 'panel' : 'frame'}${P.frames.length === 1 ? '' : 's'}</p></div>`;
+  const q0 = s => body.querySelector(s);
+  $$('.ps-tabs button', body).forEach(b => b.onclick = () => { $$('.ps-tabs button', body).forEach(x => x.setAttribute('aria-selected', x === b)); $$('[data-tp]', body).forEach(d => d.hidden = d.dataset.tp !== b.dataset.t); });
+  { const t = q0('#psPaperTex'), c = q0('#psPaperColor'), r = q0('#psPaperStr'), o = r.nextElementSibling;
+    t.value = pp.tex; c.value = pp.color; r.value = Math.round(pp.str * 100); o.textContent = r.value + '%';
+    t.onchange = () => { pp.tex = t.value; render(); }; c.oninput = () => { pp.color = c.value; render(); }; r.oninput = () => { pp.str = +r.value / 100; o.textContent = r.value + '%'; render(); }; }
   const q = s => body.querySelector(s), sel = q('#psSize'), W = q('#psW'), H = q('#psH');
   q('#psName').value = P.name;
   sel.value = cur ? `${P.w}x${P.h}` : 'custom';
@@ -6149,7 +6175,9 @@ async function projectSettingsDialog() {
     fn.oninput = () => { fs.value = FPS_PRESETS.includes(+fn.value) ? String(+fn.value) : 'custom'; dur(); }; dur();
   }
   sync();
-  if (!await dialog({ title: 'Project settings', body, buttons: [['Cancel', false, 'ghost'], ['Apply', true, 'primary']] })) return;
+  if (!await dialog({ title: 'Project settings', body, buttons: [['Cancel', false, 'ghost'], ['Apply', true, 'primary']] })) { Object.assign(S.P.paper, paperBefore); render(); return; }
+  /* paper (its own undo step) */
+  { const after = { ...P.paper }; if (JSON.stringify(after) !== JSON.stringify(paperBefore)) { const put = v => { Object.assign(S.P.paper, v); markDirty(); render(); }; put(after); pushUndo({ label: 'Paper', undo: () => put(paperBefore), redo: () => put(after) }); } }
   /* name and frame rate (one undo step) */
   const name = (q('#psName').value.trim() || P.name).slice(0, 60), fps = anim ? clamp(+q('#psFpsN').value | 0, 1, 60) : P.fps;
   if (name !== P.name || fps !== P.fps) {
@@ -6247,7 +6275,7 @@ function menuDefs() {
     image: [['#Adjustments'], ['Brightness / contrast…', () => adjustDialog('bc')], ['Levels…', () => adjustDialog('levels'), `${MOD} L`], ['Curves…', () => adjustDialog('curves'), `${MOD} M`], ['Hue / saturation…', () => adjustDialog('hsl'), `${MOD} U`], ['Color balance…', () => adjustDialog('balance'), `${MOD} B`], ['Vibrance…', () => adjustDialog('vibrance')], ['Gradient map…', () => adjustDialog('gmap')], ['Posterise…', () => adjustDialog('posterize')], ['Threshold…', () => adjustDialog('threshold')],
       ['Desaturate', () => quickAdjust('Desaturate', s => pixelMap(s, (d, i) => { const v = d[i] * .3 + d[i + 1] * .59 + d[i + 2] * .11; d[i] = d[i + 1] = d[i + 2] = v; })), `${MOD} Shift U`], ['Invert', () => quickAdjust('Invert', s => pixelMap(s, (d, i) => { d[i] = 255 - d[i]; d[i + 1] = 255 - d[i + 1]; d[i + 2] = 255 - d[i + 2]; })), `${MOD} I`],
       ['-'], ['#Canvas'], ['Image size…', imageSizeDialog], ['Canvas size…', canvasSizeDialog], ['Crop to selection', cropToSelection, '', !sel], ['Trim empty edges', trimCanvas], ['Rotate 90° right', () => rotateCanvas(90)], ['Rotate 90° left', () => rotateCanvas(270)], ['Rotate 180°', () => rotateCanvas(180)], ['Flip canvas horizontal', () => flipCanvas('h')], ['Flip canvas vertical', () => flipCanvas('v')]],
-    layer: [['New layer', newLayerCmd, `${MOD} Shift N`], ['Duplicate layer', () => $('#layDup').click()], ['Delete layer', () => $('#layDel').click()], ['Rename layer…', renameLayerCmd], ['-'], ['Layer via copy', () => { if (selToLayer(true)) selectContent(); }, `${MOD} J`, !sel], ['Layer via cut', () => selToLayer(false), '', !sel], ['-'], ...(L && L.cam ? [] : typeof maskMenuItems === 'function' ? maskMenuItems(L) : []), ...(P && P.type !== 'free' && typeof addCamera === 'function' ? [['-'], [camLayer() ? 'Select camera' : 'Add camera', addCamera]] : []), ['-'], ['Clip to layer below', () => toggleLayerFlag('clip'), `${MOD} Alt G`, !!(L && L.mask), ON(L && L.clip)], ['Lock transparent pixels', () => toggleLayerFlag('lockAlpha'), '/', false, ON(L && L.lockAlpha)], ['Lock layer', () => toggleLayerFlag('locked'), '', false, ON(L && L.locked)], ['-'], ['Move up', () => $('#layUp').click()], ['Move down', () => $('#layDown').click()], ['Merge down', () => $('#layMerge').click()], ['Merge visible', () => mergeVisible(false)], ['Flatten image', () => mergeVisible(true)], ['-'], ['Flip layer horizontal', () => fxCmd('flipH'), '', !!(L && L.rig)], ['Flip layer vertical', () => fxCmd('flipV'), '', !!(L && L.rig)], ['Clear layer', () => fxCmd('clear'), '', !!(L && L.rig)], ...(L && L.rig ? [['-'], ['Edit character rig', () => setWorkspace('rig')], ['Reset character placement', () => resetPlacement(L)], ['Reset pose on this frame', () => $('#roResetAll').click()]] : [])],
+    layer: [['New layer', newLayerCmd, `${MOD} Shift N`], ['Duplicate layer', () => $('#layDup').click()], ['Delete layer', () => $('#layDel').click()], ['Rename layer…', renameLayerCmd], ['-'], ['Layer via copy', () => { if (selToLayer(true)) selectContent(); }, `${MOD} J`, !sel], ['Layer via cut', () => selToLayer(false), '', !sel], ['-'], ...(L && L.cam ? [] : typeof maskMenuItems === 'function' ? maskMenuItems(L) : []), ...(P && P.type !== 'free' && typeof addCamera === 'function' ? [['-'], [camLayer() ? 'Select camera' : 'Add camera', addCamera], ...(P && P.type === 'animation' ? [['Add smoke layer', () => addSimLayer('smoke')], ['Add fire layer', () => addSimLayer('fire')], ['Add water layer', () => addSimLayer('water')]] : [])] : []), ['-'], ['Clip to layer below', () => toggleLayerFlag('clip'), `${MOD} Alt G`, !!(L && L.mask), ON(L && L.clip)], ['Lock transparent pixels', () => toggleLayerFlag('lockAlpha'), '/', false, ON(L && L.lockAlpha)], ['Lock layer', () => toggleLayerFlag('locked'), '', false, ON(L && L.locked)], ['-'], ['Move up', () => $('#layUp').click()], ['Move down', () => $('#layDown').click()], ['Merge down', () => $('#layMerge').click()], ['Merge visible', () => mergeVisible(false)], ['Flatten image', () => mergeVisible(true)], ['-'], ['Flip layer horizontal', () => fxCmd('flipH'), '', !!(L && L.rig)], ['Flip layer vertical', () => fxCmd('flipV'), '', !!(L && L.rig)], ['Clear layer', () => fxCmd('clear'), '', !!(L && L.rig)], ...(L && L.rig ? [['-'], ['Edit character rig', () => setWorkspace('rig')], ['Reset character placement', () => resetPlacement(L)], ['Reset pose on this frame', () => $('#roResetAll').click()]] : [])],
     scene: [['Sound tracks…', () => soundDialog()], ['-'], ['New scene', addScene], ['Copy this scene to a new scene', () => duplicateScene()], ['Rename scene…', () => renameScene()], ['Delete scene…', () => deleteScene()], ['-'], ['Previous scene', () => switchScene(S.P.si - 1), 'Alt [', !P || P.si === 0], ['Next scene', () => switchScene(S.P.si + 1), 'Alt ]', !P || !P.scenes || P.si >= P.scenes.length - 1], ['Move scene earlier', () => moveScene(S.P.si, -1), '', !P || P.si === 0], ['Move scene later', () => moveScene(S.P.si, 1), '', !P || !P.scenes || P.si >= P.scenes.length - 1], ['-'], ['Play this scene', () => playStory(false)], ['Play the whole story', () => playStory(true)], ['Export scenes…', exportAnimDialog]],
     select: [['All on this layer', selectContent, `${MOD} A`], ['Entire canvas', selectAllCanvas], ['Deselect', deselect, `${MOD} D`, !sel], ['Invert', invertSel, `${MOD} Shift I`], ['-'], ['Expand…', () => modifySel('expand'), '', !sel], ['Contract…', () => modifySel('contract'), '', !sel], ['Feather…', () => modifySel('feather'), '', !sel], ['Border…', () => modifySel('border'), '', !sel], ['-'], ['Select tool', () => setTool('select'), 'S']],
     filter: [['#Blur'], ['Gaussian blur…', () => adjustDialog('gblur')], ['Motion blur…', () => adjustDialog('mblur')], ['Zoom blur…', () => adjustDialog('rblur')], ['#Sharpen and noise'], ['Sharpen…', () => adjustDialog('sharpen')], ['Unsharp mask…', () => adjustDialog('unsharp')], ['Add noise…', () => adjustDialog('noise')], ['Reduce noise…', () => adjustDialog('median')], ['#Stylise'], ['Pixelate…', () => adjustDialog('pixelate')], ['Emboss…', () => adjustDialog('emboss')], ['Find edges…', () => adjustDialog('edges')], ['Vignette…', () => adjustDialog('vignette')], ['Halftone', () => fxCmd('halftone')], ['Outline', () => fxCmd('outline')], ['Drop shadow', () => fxCmd('shadow')], ['Glow', () => fxCmd('glow')], ['White to transparent', () => fxCmd('whiteToAlpha')]],
@@ -6346,10 +6374,11 @@ function fxMerge() {
 }
 function syncFxList() {
   const box = $('#fxList'); if (!box || !S.P) return;
+  if (typeof syncSmokePane === 'function') syncSmokePane();
   const L = L_(), ok = fxLayerOk(L), list = ok ? (L.fx || []) : [];
   $('#fxLayerName').textContent = ok ? '· ' + L.name : '';
   $('#fxAdd').disabled = !ok; $('#fxMerge').disabled = !list.some(e => e.on);
-  box.innerHTML = list.length ? '' : `<p class="hint">${ok ? 'No effects yet. Add one here or from the Image and Filter menus — it stays editable.' : 'Pick a drawing layer to add effects.'}</p>`;
+  box.innerHTML = ''; $('#fxFoot').hidden = !list.length;
   list.forEach((e, i) => {
     const A = ADJ[e.k]; if (!A) return;
     const row = document.createElement('div'); row.className = 'fx-row' + (e.on ? '' : ' off'); row.draggable = true; row.dataset.i = i;
@@ -8709,7 +8738,8 @@ function canvasMenu(e) {
   if (objs) items.push(['Duplicate', () => $('#obDup').click(), ''], ['Delete', () => deleteObjs(), 'Del'], ['-'], ['Bring to front', () => $('#obFront').click()], ['Send to back', () => $('#obBack').click()], ['Flatten into pixels', () => $('#obFlat').click()]);
   else if (S.sel) items.push(['Erase', () => deleteSel(), 'Del'], ['Fill with color', () => fillSel()], ['Recolor', () => recolorSel()], ['Layer via copy', () => { if (selToLayer(true)) selectContent(); }, MK('J')], ['Deselect', () => deselect(), MK('D')]);
   items.push(['-'], ['Select all', () => { if (S.tool !== 'select') setTool('select'); selectContent(); }, MK('A')], ['-'], ['Undo', () => undo(), MK('Z'), !U.stack.length], ['Redo', () => redo(), MK('Shift Z'), !U.redo.length]);
-  const L = L_(); if (L && L.rig && S.P.type === 'animation') items.push(['-'], ['Edit character rig', () => setWorkspace('rig')], ['Reset pose on this frame', () => $('#roResetAll').click()]);
+  const L = L_(); if (L && L.sim) items.push(['-'], [simKind(L.sim).n + ' settings…', () => smokeDialog(L)]);
+    if (L && L.rig && S.P.type === 'animation') items.push(['-'], ['Edit character rig', () => setWorkspace('rig')], ['Reset pose on this frame', () => $('#roResetAll').click()]);
   ctxMenu(items, e);
 }
 /* keyframes window */
@@ -9151,7 +9181,7 @@ const PB_BUDGET = 900 * 1024 * 1024; // bytes of stored frames before they are k
 function pbOpts() { return { paper: false, live: false, ...(S.camView || S.camPlay ? {} : { camera: false }) }; }
 function pbKey() {
   const P = S.P; if (!P) return '';
-  const sig = P.layers.map(L => [L.id, L.visible ? 1 : 0, L.opacity, L.blend, L.clip ? 1 : 0, L.keys.length, L.rig || '', L.mask ? 1 : 0, L.mblur && L.mblur.on ? L.mblur.amount : 0, L.shadow && L.shadow.on ? 1 : 0].join(',')).join(';');
+  const sig = P.layers.map(L => [L.id, L.visible ? 1 : 0, L.opacity, L.blend, L.clip ? 1 : 0, L.keys.length, L.rig || '', L.mask ? 1 : 0, L.mblur && L.mblur.on ? L.mblur.amount : 0, L.shadow && L.shadow.on ? 1 : 0, L.sim ? JSON.stringify(L.sim) : ''].join(',')).join(';');
   return [P.id, P.si, S.tick || 0, P.w, P.h, P.paper.color, P.paper.tex, P.paper.str, P.frames.length, S.camView ? 1 : 0, S.camPlay ? 1 : 0, sig].join('|');
 }
 function pbClear() { for (const b of PB.cache.values()) if (b && b.close) b.close(); PB.cache.clear(); }
@@ -9470,6 +9500,420 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { const m = 
   const st = $('#stage');
   st.addEventListener('dragover', e => { if ([...e.dataTransfer.types].includes('text/x-inkframe-lib')) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; } });
   st.addEventListener('drop', e => { const k = e.dataTransfer.getData('text/x-inkframe-lib'); if (!k) return; e.preventDefault(); e.stopPropagation(); const p = docPt(e); libInsert(k, { x: p.x, y: p.y }); });
+}
+
+</script>
+<script>
+/* Inkframe: simulation layers — smoke, fire and water (animation projects).
+   A simulation layer has no drawings: it's a little particle simulation that runs from the first frame forward, the
+   same way every time (seeded), so scrubbing, playback and exports always match. Kept light on purpose:
+   - each frame's particle state is stored as it's computed, so going to a frame only simulates what's new;
+   - each frame's picture is drawn at reduced resolution and kept, so redraws cost nothing;
+   - smoke stamps pre-made cloud sprites; fire and water stamp one soft blob into a small "density" picture and colour
+     it in a single pass (that's what makes drops merge into a stream, and flames into tongues).
+   Two looks each: Realistic and Cartoon. */
+'use strict';
+
+const SIM_DEF = {
+  kind: 'smoke', look: 'real', preset: 'chimney', seed: 7,
+  shape: 'point', x: 640, y: 560, w: 80,                // source (moved by the layer's X/Y keys too)
+  mode: 'stream', rate: 14, burst: 60, start: 0, pre: 2,   // emission (stream: per second; burst: all at Start)
+  dir: -90, spread: 16, speed: 70, rise: 28, wind: 18, swirl: 50, swirlSize: 120, drag: 0.6,
+  life: 3.6, s0: 22, s1: 150, op: 70, c0: '#6f6f73', c1: '#b9b9be', c2: '#d8360b', shade: 55,
+  ink: '#1d1d22', ow: 3, cshade: '#9a9aa2', q: 'normal',
+  flicker: 40, glow: 35,                                  // fire
+  grav: 900, gnd: true, gy: 650, bounce: .25              // water: gravity, ground line (canvas Y) and how much drops bounce
+};
+const SIM_PRESETS = {
+  chimney: { n: 'Chimney', p: { shape: 'point', mode: 'stream', rate: 24, dir: -90, spread: 12, speed: 55, rise: 30, wind: 22, swirl: 70, swirlSize: 150, drag: .5, life: 5, s0: 22, s1: 210, op: 42, c0: '#5f5f64', c1: '#c2c2c7' } },
+  campfire: { n: 'Campfire smoke', p: { shape: 'line', w: 70, mode: 'stream', rate: 30, dir: -90, spread: 18, speed: 70, rise: 42, wind: 8, swirl: 80, swirlSize: 120, drag: .6, life: 4, s0: 26, s1: 190, op: 40, c0: '#3f3e42', c1: '#a6a5aa' } },
+  steam: { n: 'Steam', p: { shape: 'line', w: 30, mode: 'stream', rate: 34, dir: -90, spread: 14, speed: 95, rise: 22, wind: 0, swirl: 90, swirlSize: 70, drag: 1.1, life: 1.8, s0: 10, s1: 90, op: 38, c0: '#f4f6f8', c1: '#e3e7ec' } },
+  wisp: { n: 'Thin wisp', p: { shape: 'point', mode: 'stream', rate: 34, dir: -90, spread: 4, speed: 38, rise: 16, wind: 6, swirl: 85, swirlSize: 60, drag: .4, life: 3, s0: 3, s1: 26, op: 55, c0: '#8d8d93', c1: '#cfd0d4' } },
+  dust: { n: 'Dust cloud', p: { shape: 'line', w: 160, mode: 'burst', burst: 70, start: 0, dir: -90, spread: 150, speed: 170, rise: 8, wind: 0, swirl: 30, swirlSize: 140, drag: 2.4, life: 2.6, s0: 30, s1: 120, op: 70, c0: '#a08a6c', c1: '#cdbfa8' } },
+  blast: { n: 'Explosion smoke', p: { shape: 'point', mode: 'burst', burst: 120, start: 0, dir: -90, spread: 360, speed: 300, rise: 45, wind: 0, swirl: 50, swirlSize: 160, drag: 2.4, life: 3.6, s0: 40, s1: 190, op: 70, c0: '#2b2a2d', c1: '#8b8a8f' } }
+};
+const FIRE_COL = { c0: '#fff3bd', c1: '#ffa224', c2: '#d9380b', ink: '#4a1300' };
+const FIRE_PRESETS = {
+  campfire: { n: 'Campfire', p: { shape: 'line', w: 70, mode: 'stream', rate: 90, dir: -90, spread: 16, speed: 70, rise: 480, wind: 0, swirl: 55, swirlSize: 40, drag: .35, life: .85, s0: 20, s1: 4, op: 100, flicker: 50, glow: 40 } },
+  torch: { n: 'Torch', p: { shape: 'point', mode: 'stream', rate: 70, dir: -90, spread: 12, speed: 50, rise: 520, wind: 0, swirl: 45, swirlSize: 30, drag: .35, life: .6, s0: 15, s1: 3, op: 100, flicker: 45, glow: 40 } },
+  candle: { n: 'Candle', p: { shape: 'point', mode: 'stream', rate: 50, dir: -90, spread: 3, speed: 20, rise: 300, wind: 0, swirl: 8, swirlSize: 20, drag: .3, life: .38, s0: 6, s1: 1.5, op: 100, flicker: 20, glow: 50 } },
+  bonfire: { n: 'Bonfire', p: { shape: 'line', w: 220, mode: 'stream', rate: 170, dir: -90, spread: 18, speed: 90, rise: 560, wind: 0, swirl: 80, swirlSize: 70, drag: .35, life: 1.1, s0: 32, s1: 6, op: 100, flicker: 55, glow: 45 } },
+  wall: { n: 'Wall of fire', p: { shape: 'line', w: 640, mode: 'stream', rate: 260, dir: -90, spread: 14, speed: 70, rise: 480, wind: 0, swirl: 70, swirlSize: 55, drag: .35, life: .85, s0: 24, s1: 4, op: 100, flicker: 55, glow: 35 } },
+  fireball: { n: 'Fireball', p: { shape: 'point', mode: 'burst', burst: 170, start: 0, dir: -90, spread: 360, speed: 300, rise: 160, wind: 0, swirl: 60, swirlSize: 80, drag: 3, life: 1.1, s0: 36, s1: 8, op: 100, flicker: 30, glow: 50 } }
+};
+const WATER_COL = { c0: '#3a8ad4', c1: '#e8f7ff', cshade: '#2462a6', ink: '#0f3360' };
+const WATER_PRESETS = {
+  faucet: { n: 'Faucet', p: { shape: 'point', mode: 'stream', rate: 70, dir: 90, spread: 2, speed: 70, grav: 900, wind: 0, swirl: 0, drag: .05, life: 1.6, s0: 7, s1: 7, op: 88, bounce: .25 } },
+  fountain: { n: 'Fountain', p: { shape: 'point', mode: 'stream', rate: 90, dir: -90, spread: 12, speed: 560, grav: 900, wind: 0, swirl: 0, drag: .05, life: 2, s0: 6, s1: 6, op: 88, bounce: .2 } },
+  hose: { n: 'Hose spray', p: { shape: 'point', mode: 'stream', rate: 120, dir: -30, spread: 6, speed: 620, grav: 900, wind: 0, swirl: 0, drag: .1, life: 1.8, s0: 4, s1: 4, op: 85, bounce: .2 } },
+  waterfall: { n: 'Waterfall', p: { shape: 'line', w: 180, mode: 'stream', rate: 160, dir: 0, spread: 8, speed: 70, grav: 900, wind: 0, swirl: 0, drag: .05, life: 2, s0: 9, s1: 9, op: 85, bounce: .15 } },
+  splash: { n: 'Splash', p: { shape: 'line', w: 40, mode: 'burst', burst: 90, start: 0, dir: -90, spread: 110, speed: 420, grav: 1100, wind: 0, swirl: 0, drag: .2, life: 1.4, s0: 6, s1: 5, op: 88, bounce: .25 } },
+  rain: { n: 'Rain', at: P => ({ x: Math.round(P.w / 2), y: -30, w: P.w + 240 }), p: { shape: 'line', w: 1400, mode: 'stream', rate: 140, pre: 2, dir: 100, spread: 2, speed: 700, grav: 600, wind: 0, swirl: 0, drag: 0, life: 1.4, s0: 2.5, s1: 2.5, op: 70, bounce: .05 } },
+  drips: { n: 'Drips', p: { shape: 'line', w: 120, mode: 'stream', rate: 3, dir: 90, spread: 0, speed: 0, grav: 900, wind: 0, swirl: 0, drag: 0, life: 2, s0: 6, s1: 6, op: 90, bounce: .1 } }
+};
+const SIM_KINDS = {
+  smoke: { n: 'Smoke', unit: 'Puffs', presets: SIM_PRESETS, first: 'chimney', def: {} },
+  fire: { n: 'Fire', unit: 'Flames', presets: FIRE_PRESETS, first: 'campfire', def: { ...FIRE_COL, pre: 1 } },
+  water: { n: 'Water', unit: 'Drops', presets: WATER_PRESETS, first: 'faucet', def: { ...WATER_COL, rise: 0, pre: 1 } }
+};
+const simKind = s => SIM_KINDS[s && s.kind] || SIM_KINDS.smoke;
+const SIM_Q = { draft: .35, normal: .5, high: .75 };
+const SIM_MAX = 700; // most particles alive at once
+
+function simRng(seed) { let a = seed >>> 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const simHash = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
+const simSig = s => JSON.stringify(s);
+/* swirl: a smooth, divergence-free flow (curl of a few moving waves) */
+function simCurl(x, y, t, sz) {
+  const k = 6.2832 / Math.max(10, sz), a = x * k, b = y * k, u = t * .35;
+  // stream function: sin(a+u)·cos(b−.7u) + .5·sin(.6a+1.3b+u) ; velocity = (∂ψ/∂y, −∂ψ/∂x)
+  const dpdx = k * (Math.cos(a + u) * Math.cos(b - .7 * u) + .3 * Math.cos(.6 * a + 1.3 * b + u));
+  const dpdy = k * (-Math.sin(a + u) * Math.sin(b - .7 * u) + .65 * Math.cos(.6 * a + 1.3 * b + u));
+  return [dpdy / k, -dpdx / k];
+}
+/* where the source is on frame f (its own spot plus the layer's X/Y keys) */
+function simSource(L, f) { const s = L.sim, t = tfAt(L, f) || KDEF; return { x: s.x + (t.x || 0), y: s.y + (t.y || 0) }; }
+
+/* the picture's transform: the Keys' X/Y move the source (so the effect trails behind), while Scale and Rotation
+   turn and size the whole picture round the source point — expressed as an ordinary layer transform */
+function simTf(L, f) {
+  const k = tfAt(L, f) || KDEF, s = k.s == null ? 1 : k.s, r = k.r || 0, o = k.o == null ? 1 : k.o;
+  if (s === 1 && !r) return { ...KDEF, o };
+  const p = simSource(L, f), cx = S.P.w / 2, cy = S.P.h / 2, dx = p.x - cx, dy = p.y - cy, a = r * Math.PI / 180, c = Math.cos(a) * s, sn = Math.sin(a) * s;
+  return { x: dx - (c * dx - sn * dy), y: dy - (sn * dx + c * dy), s, r, o };
+}
+/* ---------- simulation (state per frame, stored as it's computed) ---------- */
+const SIMC = new WeakMap(); // layer → { sig, states: [Float32Array…], n: [count…], spawned: [ids…], acc: [..] }
+const STRIDE = 8; // x y vx vy age life size0 id
+function simStateAt(L, f) {
+  const s = L.sim, sig = simSig(s) + '|' + JSON.stringify(L.keys.map(k => [k.f, k.x, k.y, k.ease])) + '|' + S.P.fps;
+  let C = SIMC.get(L); if (!C || C.sig !== sig) { C = { sig, st: [], n: [], born: [], acc: [] }; SIMC.set(L, C); }
+  const fps = S.P.fps, dt = 1 / fps, pre = s.mode === 'stream' && !(s.start > 0) ? Math.round(Math.max(0, s.pre) * fps) : 0;
+  const first = -pre; // simulation starts this many frames before frame 0, so it's already flowing
+  const idx = g => g - first;
+  if (C.st[idx(f)]) return C.st[idx(f)];
+  /* continue from the latest stored frame before f */
+  let g = f; while (g > first && !C.st[idx(g)]) g--;
+  let cur, n, born, acc;
+  if (!C.st[idx(g)]) { cur = new Float32Array(SIM_MAX * STRIDE); n = 0; born = 0; acc = 0; g = first - 1; }
+  else { cur = new Float32Array(SIM_MAX * STRIDE); cur.set(C.st[idx(g)]); n = C.n[idx(g)]; born = C.born[idx(g)]; acc = C.acc[idx(g)]; }
+  const lifeF = Math.max(.2, s.life), fire = s.kind === 'fire', water = s.kind === 'water', fl = fire ? s.flicker / 100 : 0;
+  for (let h = g + 1; h <= f; h++) {
+    const t = h * dt, src = simSource(L, Math.max(0, h)), dirR = s.dir * Math.PI / 180, spr = s.spread * Math.PI / 180;
+    /* age, move, forget the old */
+    let w = 0;
+    for (let i = 0; i < n; i++) {
+      const o = i * STRIDE; let x = cur[o], y = cur[o + 1], vx = cur[o + 2], vy = cur[o + 3], age = cur[o + 4] + dt; const life = cur[o + 5], id = cur[o + 7];
+      if (age >= life) continue;
+      let cx = 0, cy = 0, sw = 0;
+      if (s.swirl > 0) { [cx, cy] = simCurl(x, y, t + id * .013, s.swirlSize); sw = s.swirl * (0.35 + age / life); }
+      vx += s.wind * dt;
+      if (water) vy += s.grav * dt; else vy -= s.rise * dt;
+      if (fl) vx += (simHash(h, id) - .5) * fl * 900 * dt; // flames lick side to side
+      const dr = Math.max(0, 1 - s.drag * dt); vx *= dr; vy *= dr;
+      x += (vx + cx * sw) * dt; y += (vy + cy * sw) * dt;
+      if (water && s.gnd && y > s.gy) { const hit = Math.abs(vy); y = s.gy - (y - s.gy) * s.bounce; vy = -hit * s.bounce * (.6 + simHash(id, h) * .8); vx = vx * .7 + (simHash(h, id) - .5) * hit * .9; } // hit the ground: splash back a little
+      const q = w * STRIDE; cur[q] = x; cur[q + 1] = y; cur[q + 2] = vx; cur[q + 3] = vy; cur[q + 4] = age; cur[q + 5] = life; cur[q + 6] = cur[o + 6]; cur[q + 7] = id; w++;
+    }
+    n = w;
+    /* new particles */
+    let make = 0;
+    if (s.mode === 'stream') { if (h >= (s.start > 0 ? s.start : first)) { acc += s.rate * dt * (fl ? 1 + (simHash(h, s.seed) - .5) * fl : 1); make = Math.floor(acc); acc -= make; } }
+    else if (h === Math.round(s.start)) make = Math.round(s.burst);
+    for (let k = 0; k < make && n < SIM_MAX; k++) {
+      const R = simRng((s.seed * 7919 + born * 104729) >>> 0); born++;
+      let px = src.x, py = src.y;
+      if (s.shape === 'line') px += (R() - .5) * s.w;
+      else if (s.shape === 'area') { px += (R() - .5) * s.w; py += (R() - .5) * s.w * .6; }
+      else { px += (R() - .5) * 4; py += (R() - .5) * 4; }
+      const a = dirR + (R() - .5) * spr, sp = s.speed * (s.mode === 'burst' ? .12 + .88 * Math.sqrt(R()) : water ? .9 + R() * .2 : .65 + R() * .7); // a burst fills its middle, not just a ring
+      const o = n * STRIDE; cur[o] = px; cur[o + 1] = py; cur[o + 2] = Math.cos(a) * sp; cur[o + 3] = Math.sin(a) * sp; cur[o + 4] = R() * dt; cur[o + 5] = lifeF * (.7 + R() * .6); cur[o + 6] = s.s0 * (water ? .8 + R() * .4 : .7 + R() * .6); cur[o + 7] = born; n++;
+    }
+    C.st[idx(h)] = cur.slice(0, n * STRIDE); C.n[idx(h)] = n; C.born[idx(h)] = born; C.acc[idx(h)] = acc;
+  }
+  return C.st[idx(f)] || new Float32Array(0);
+}
+
+/* ---------- sprites: soft cloud puffs in a few tints ---------- */
+const simSpriteCache = new Map();
+function simSprites(s) {
+  const key = [s.c0, s.c1, s.shade].join('|'); let sp = simSpriteCache.get(key); if (sp) return sp;
+  const N = 64, V = 4, T = 10, base = [];
+  for (let v = 0; v < V; v++) { // a few cloud shapes: soft falloff × lumpy noise, lit from above
+    const c = mkCanvas(N, N), x = c.getContext('2d'), img = x.createImageData(N, N), R = simRng(1000 + v * 31);
+    const blobs = Array.from({ length: 7 }, () => [N / 2 + (R() - .5) * N * .35, N / 2 + (R() - .5) * N * .35, N * (.16 + R() * .14)]);
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+      let d = 0; for (const [bx, by, br] of blobs) { const q = Math.hypot(i - bx, j - by) / br; if (q < 1) d += (1 - q * q) * (1 - q * q); }
+      const r = Math.hypot(i - N / 2, j - N / 2) / (N / 2), fall = Math.max(0, 1 - r * r);
+      const a = Math.min(1, d * .9) * fall, light = 1 - (s.shade / 100) * clamp((j - N * .25) / (N * .7), 0, 1) * .55; // darker toward the bottom
+      const o = (j * N + i) * 4; img.data[o] = img.data[o + 1] = img.data[o + 2] = Math.round(255 * light); img.data[o + 3] = Math.round(255 * a);
+    }
+    x.putImageData(img, 0, 0); base.push(c);
+  }
+  const a = hexRgb(s.c0), b = hexRgb(s.c1); sp = [];
+  for (let t = 0; t < T; t++) { // tint each shape from the start color to the end color
+    const k = t / (T - 1), col = `rgb(${Math.round(a[0] + (b[0] - a[0]) * k)},${Math.round(a[1] + (b[1] - a[1]) * k)},${Math.round(a[2] + (b[2] - a[2]) * k)})`;
+    sp.push(base.map(bc => { const c = cloneCanvas(bc), x = c.getContext('2d'); x.globalCompositeOperation = 'multiply'; x.fillStyle = col; x.fillRect(0, 0, N, N); x.globalCompositeOperation = 'destination-in'; x.drawImage(bc, 0, 0); return c; }));
+  }
+  simSpriteCache.set(key, sp); if (simSpriteCache.size > 12) simSpriteCache.delete(simSpriteCache.keys().next().value);
+  return sp;
+}
+/* one soft round blob (white, falls to nothing at its edge) — stamped to build fire and water density */
+let simBlobC = null;
+function simBlob() {
+  if (simBlobC) return simBlobC;
+  const N = 64, c = mkCanvas(N, N), x = c.getContext('2d'), img = x.createImageData(N, N);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const r = Math.hypot(i + .5 - N / 2, j + .5 - N / 2) / (N / 2), v = r < 1 ? (1 - r * r) * (1 - r * r) : 0, o = (j * N + i) * 4; img.data[o] = img.data[o + 1] = img.data[o + 2] = 255; img.data[o + 3] = Math.round(v * 255); }
+  x.putImageData(img, 0, 0); return (simBlobC = c);
+}
+/* add every particle's blob into a density picture (red channel; 255 = full). Only the box the particles cover is
+   worked on, so a small flame costs little however big the canvas is. Returns { D, bx, by, bw, bh } or null. */
+function simDensity(st, n, W, H, q, rad, weight, stretch) {
+  const P = [];
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (let i = 0; i < n; i++) {
+    const o = i * STRIDE, r = rad(o) * q; if (r < .25) continue;
+    const a = weight(o); if (a < .01) continue;
+    const vx = st[o + 2], vy = st[o + 3], k = 1 + Math.min(3, Math.hypot(vx, vy) * stretch), R = r * 2, e = R * k, px = st[o] * q, py = st[o + 1] * q;
+    P.push([px, py, R, k, a, vx, vy]);
+    if (px - e < x0) x0 = px - e; if (py - e < y0) y0 = py - e; if (px + e > x1) x1 = px + e; if (py + e > y1) y1 = py + e;
+  }
+  const bx = Math.max(0, Math.floor(x0) - 2), by = Math.max(0, Math.floor(y0) - 2), bw = Math.min(W, Math.ceil(x1) + 3) - bx, bh = Math.min(H, Math.ceil(y1) + 3) - by;
+  if (!P.length || bw < 1 || bh < 1) return null;
+  const c = mkCanvas(bw, bh), x = c.getContext('2d', { willReadFrequently: true }), B = simBlob();
+  x.fillStyle = '#000'; x.fillRect(0, 0, bw, bh); x.globalCompositeOperation = 'lighter';
+  for (const [px, py, R, k, a, vx, vy] of P) {
+    x.globalAlpha = Math.min(1, a);
+    x.setTransform(1, 0, 0, 1, px - bx, py - by); if (k > 1.04) x.rotate(Math.atan2(vy, vx));
+    x.drawImage(B, -R * k, -R, 2 * R * k, 2 * R);
+  }
+  return { D: x.getImageData(0, 0, bw, bh).data, bx, by, bw, bh };
+}
+const simMix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+/* colour a density picture into the frame */
+function simShadeField(s, D, W, H) {
+  const out = new ImageData(W, H), O = out.data, op = s.op / 100, toon = s.look === 'toon';
+  const C0 = hexRgb(s.c0), C1 = hexRgb(s.c1), C2 = hexRgb(s.c2), INK = hexRgb(s.ink), SH = hexRgb(s.cshade), DK = C0.map(v => v * .68);
+  const sm = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+  const put = (i, c, a) => { O[i] = c[0]; O[i + 1] = c[1]; O[i + 2] = c[2]; O[i + 3] = Math.round(clamp(a, 0, 1) * 255); };
+  const dy = 2 * W * 4;
+  if (s.kind === 'water') {
+    const T = 140, T2 = T * (1 - Math.min(.6, s.ow * .05));
+    for (let i = 0, p = 0; p < W * H; p++, i += 4) {
+      const f = D[i]; if (f < (toon ? T2 : T) - 8) continue;
+      const g = (i + dy < D.length ? D[i + dy] : f) - (i >= dy ? D[i - dy] : f) + .7 * ((p % W) < W - 2 ? D[i + 8] - ((p % W) > 1 ? D[i - 8] : f) : 0); // > 0 facing the light (top-left), < 0 underneath
+      if (toon) {
+        if (f < T) { put(i, INK, op * (s.ow > 0 ? clamp((f - T2 + 8) / 16, 0, 1) : clamp((f - T + 8) / 16, 0, 1))); continue; }
+        put(i, g > 45 && f < T + 80 ? C1 : g < -35 ? SH : C0, op);
+      } else {
+        const cov = clamp((f - T + 8) / 16, 0, 1), depth = clamp((f - T) / 70, 0, 1), hl = clamp((g - 6) / 30, 0, 1), sh = clamp((-g - 10) / 50, 0, 1);
+        put(i, simMix(simMix(simMix(DK, C0, .3 + .7 * depth), DK, sh * .6), C1, hl), op * cov * (.82 - .12 * depth + .18 * hl + .1 * sh));
+      }
+    }
+  } else { // fire
+    if (toon) {
+      const T1 = 60, T0 = T1 * (1 - Math.min(.6, s.ow * .06)), T2 = 120, T3 = 185;
+      for (let i = 0, p = 0; p < W * H; p++, i += 4) {
+        const f = D[i]; if (f < T0 - 3) continue;
+        if (f < T1) { const e = s.ow > 0 ? T0 : T1; if (f < e - 3) continue; put(i, s.ow > 0 ? INK : C2, op * clamp((f - e + 3) / 6, 0, 1)); continue; }
+        put(i, f < T2 ? C2 : f < T3 ? C1 : C0, op);
+      }
+    } else {
+      for (let i = 0, p = 0; p < W * H; p++, i += 4) {
+        const f = D[i]; if (f < 8) continue;
+        const t = f / 255, u = clamp((t - .06) / .66, 0, 1);
+        put(i, u < .5 ? simMix(C2, C1, u / .5) : simMix(C1, C0, (u - .5) / .5), op * sm(.03, .3, t));
+      }
+    }
+  }
+  return out;
+}
+
+/* ---------- drawing a frame (kept) ---------- */
+const SIMF = new WeakMap(); // layer → Map(key → canvas)
+function simFrame(L, f) {
+  const s = L.sim, P = S.P, q = SIM_Q[s.q] || .5, W = Math.round(P.w * q), H = Math.round(P.h * q);
+  const key = simSig(s) + '|' + JSON.stringify(L.keys.map(k => [k.f, k.x, k.y])) + '|' + f + '|' + P.w + 'x' + P.h + '|' + P.fps;
+  let M = SIMF.get(L); if (!M) { M = new Map(); SIMF.set(L, M); }
+  let out = M.get(key); if (out) return out;
+  const st = simStateAt(L, f), n = st.length / STRIDE, c = mkCanvas(W, H), x = c.getContext('2d'); x.scale(q, q);
+  const sz = (o, k) => { const life = st[o + 5], age = st[o + 4], u = age / life, s0 = st[o + 6], grow = 1 - Math.pow(1 - u, 2.2); return s0 + (s.s1 * (s0 / Math.max(1, s.s0)) - s0) * grow; };
+  if (s.kind === 'water') {
+    /* drops merge where they touch; they stretch along their motion so a stream reads as a stream */
+    const rad = o => { const u = st[o + 4] / st[o + 5]; return sz(o) * (u > .85 ? Math.max(0, (1 - u) / .15) : 1); };
+    const d = simDensity(st, n, W, H, q, rad, () => 1, 1 / 260);
+    if (d) { x.setTransform(1, 0, 0, 1, 0, 0); x.putImageData(simShadeField(s, d.D, d.bw, d.bh), d.bx, d.by); }
+  } else if (s.kind === 'fire') {
+    /* flames: dense at the base, thinning as they rise and shrink; coloured hottest where densest */
+    const toon = s.look === 'toon', peak = toon ? .17 : .13;
+    const eff = (s.mode === 'stream' ? s.rate * s.life : s.burst) * (s.shape === 'point' ? 1 : Math.min(1, s.s0 * 4 / Math.max(1, s.w))); // how many flames overlap
+    const dens = peak * Math.min(1.6, Math.sqrt(40 / Math.max(10, eff))); // more overlap → each one fainter, so the core doesn't flood
+    const rad = o => { const u = st[o + 4] / st[o + 5], s0 = st[o + 6]; return (s0 + (s.s1 * (s0 / Math.max(1, s.s0)) - s0) * u) * .75 * (1 + .25 * Math.sin(st[o + 7] * 1.7 + st[o + 4] * 9) * s.flicker / 100); };
+    const wt = o => { const u = st[o + 4] / st[o + 5]; return dens * Math.pow(1 - u, .5) * Math.min(1, u * 8 + .3); };
+    const k = toon ? 1 : .6; // realistic fire is soft: work it out smaller still
+    const d = simDensity(st, n, Math.round(W * k), Math.round(H * k), q * k, rad, wt, 1 / 160);
+    if (d) {
+      const pic = simShadeField(s, d.D, d.bw, d.bh);
+      x.setTransform(1, 0, 0, 1, 0, 0);
+      if (toon) x.putImageData(pic, d.bx, d.by);
+      else {
+        const g = mkCanvas(d.bw, d.bh); g.getContext('2d').putImageData(pic, 0, 0); x.imageSmoothingQuality = 'high';
+        const dx = d.bx / k, dy = d.by / k, dw = d.bw / k, dh = d.bh / k;
+        if (s.glow > 0) { x.save(); x.filter = `blur(${Math.max(2, 18 * q)}px)`; x.globalAlpha = Math.min(1, s.glow / 70); x.drawImage(g, dx, dy, dw, dh); x.drawImage(g, dx, dy, dw, dh); x.restore(); } // a soft glow around the flames
+        x.drawImage(g, dx, dy, dw, dh);
+      }
+    }
+  } else if (s.look === 'toon') {
+    /* cartoon smoke: merged puffs, outline round the outside, a flat shade, puffs shrink away at the end */
+    const every = s.mode === 'stream' ? Math.max(1, Math.round(s.rate / 3)) : 3; // cartoon smoke reads as separate round puffs
+    const R = (o) => { if (st[o + 7] % every) return 0; const u = st[o + 4] / st[o + 5]; return sz(o) * .36 * (u > .7 ? Math.max(0, 1 - (u - .7) / .3) : 1) * Math.min(1, u * 8 + .3); };
+    x.fillStyle = s.ink; for (let i = 0; i < n; i++) { const o = i * STRIDE, r = R(o); if (r > .5) { x.beginPath(); x.arc(st[o], st[o + 1], r + s.ow, 0, 7); x.fill(); } }
+    const fill = mkCanvas(W, H), fx = fill.getContext('2d'); fx.scale(q, q);
+    fx.fillStyle = s.c1; for (let i = 0; i < n; i++) { const o = i * STRIDE, r = R(o); if (r > .5) { fx.beginPath(); fx.arc(st[o], st[o + 1], r, 0, 7); fx.fill(); } }
+    fx.globalCompositeOperation = 'source-atop'; fx.fillStyle = s.cshade;
+    for (let i = 0; i < n; i++) { const o = i * STRIDE, r = R(o); if (r > .5) { fx.beginPath(); fx.arc(st[o] + r * .22, st[o + 1] + r * .3, r * .78, 0, 7); fx.fill(); } }
+    fx.fillStyle = s.c1; for (let i = 0; i < n; i++) { const o = i * STRIDE, r = R(o); if (r > 3) { fx.beginPath(); fx.arc(st[o] - r * .08, st[o + 1] - r * .14, r * .62, 0, 7); fx.fill(); } }
+    x.setTransform(1, 0, 0, 1, 0, 0); x.drawImage(fill, 0, 0);
+    if (s.op < 100) { x.globalCompositeOperation = 'destination-in'; x.fillStyle = `rgba(0,0,0,${s.op / 100})`; x.fillRect(0, 0, W, H); }
+  } else {
+    const sp = simSprites(s), T = sp.length;
+    for (let i = 0; i < n; i++) { // oldest first, so the fresh puffs sit on top
+      const o = i * STRIDE, life = st[o + 5], age = st[o + 4], u = age / life, d = sz(o);
+      const a = (s.op / 100) * Math.min(1, u / .12) * (u > .55 ? Math.max(0, 1 - (u - .55) / .45) : 1); if (a < .01) continue;
+      const id = st[o + 7], img = sp[Math.min(T - 1, Math.floor(u * T))][id % 4], rot = (id * 2.399) % 6.283 + age * .25 * ((id % 2) ? 1 : -1);
+      x.save(); x.globalAlpha = a; x.translate(st[o], st[o + 1]); x.rotate(rot); x.drawImage(img, -d / 2, -d / 2, d, d); x.restore();
+    }
+  }
+  /* back up to full size (soft edges hide the lower resolution) */
+  const full = mkCanvas(P.w, P.h), fx2 = full.getContext('2d'); fx2.imageSmoothingQuality = 'high'; fx2.drawImage(c, 0, 0, P.w, P.h);
+  M.set(key, full); if (M.size > 40) M.delete(M.keys().next().value);
+  return full;
+}
+
+/* ---------- layer + settings ---------- */
+function addSimLayer(kind = 'smoke') {
+  if (!S.P || S.P.type !== 'animation') return toast('Simulation layers are for animation projects');
+  const K = SIM_KINDS[kind] || SIM_KINDS.smoke, P = S.P;
+  const pos = kind === 'water' ? { x: Math.round(P.w * .4), y: Math.round(P.h * .3), gy: Math.round(P.h * .88) } : kind === 'fire' ? { x: Math.round(P.w / 2), y: Math.round(P.h * .82) } : { x: Math.round(P.w / 2), y: Math.round(P.h * .78) };
+  const s = { ...SIM_DEF, ...K.def, ...K.presets[K.first].p, kind, preset: K.first, ...pos, seed: 1 + Math.floor(Math.random() * 9999) };
+  let lid = null;
+  snapshotUndo('Add ' + K.n.toLowerCase(), () => { const L = newLayer(K.n, { sim: s }); lid = L.id; S.P.layers.splice(S.li + 1, 0, L); S.li = S.li + 1; });
+  afterChange(true); smokeDialog(S.P.layers.find(l => l.id === lid));
+}
+const addSmokeLayer = () => addSimLayer('smoke');
+function simClean(o) {
+  if (!o || typeof o !== 'object') return null;
+  const s = { ...SIM_DEF };
+  for (const k in SIM_DEF) if (o[k] !== undefined && typeof o[k] === typeof SIM_DEF[k]) s[k] = o[k];
+  if (!SIM_KINDS[s.kind]) s.kind = 'smoke';
+  if (typeof o._op === 'number') s._op = o._op;
+  return s;
+}
+let simPickLid = null, simPickWhat = 'source';
+/* the settings controls (used by the settings window) */
+function smokeUI(body, lid, edited, pre = 'sm') {
+  const cur = () => { const L = S.P && S.P.layers.find(l => l.id === lid); return L && L.sim; };
+  const s0 = cur(), kind = s0.kind || 'smoke', K = simKind(s0);
+  const sl = (k, l, mn, mx, st = 1) => `<div class="sl"><label for="${pre}_${k}">${l}</label><input type="range" id="${pre}_${k}" data-s="${k}" min="${mn}" max="${mx}" step="${st}"><output></output></div>`;
+  const col = (k, l, g) => `<div class="sl"><label for="${pre}_${k}${g}">${l}</label><input type="color" id="${pre}_${k}${g}" data-sc="${k}"></div>`;
+  const seg = (k, opts) => `<div class="seg" data-sg="${k}">${opts.map(([v, l]) => `<button type="button" data-v="${v}">${l}</button>`).join('')}</div>`;
+  const what = { smoke: 'the smoke', fire: 'the fire', water: 'the water' }[kind];
+  const motion = kind === 'water'
+    ? `${sl('dir', 'Direction °', -180, 180)}${sl('spread', 'Spread °', 0, 360)}${sl('speed', 'Speed', 0, 1000)}${sl('grav', 'Gravity', 0, 2000, 10)}${sl('wind', 'Wind', -300, 300)}${sl('swirl', 'Turbulence', 0, 150)}${sl('drag', 'Air drag', 0, 4, .05)}
+       <label class="ochk"><input type="checkbox" data-sb="gnd"> Splash on the ground</label>
+       <div class="sim-row" data-gnd>${sl('bounce', 'Bounce', 0, .9, .05)}<button class="btn sm" type="button" data-q="pickg" title="Click the canvas where the ground is">Pick Ground</button></div>`
+    : `${sl('dir', 'Direction °', -180, 180)}${sl('spread', 'Spread °', 0, 360)}${sl('speed', 'Speed', 0, 500)}${sl('rise', 'Rise', kind === 'fire' ? 0 : -60, kind === 'fire' ? 900 : 120)}${sl('wind', 'Wind', -150, 150)}${sl('swirl', 'Swirl', 0, 150)}${sl('swirlSize', 'Swirl size', 10, 300)}${sl('drag', 'Slow down', 0, 4, .1)}${kind === 'fire' ? sl('flicker', 'Flicker', 0, 100) : ''}`;
+  const looks = kind === 'smoke'
+    ? `<div data-look="real">${col('c0', 'Fresh color', 'r')}${col('c1', 'Old color', 'r')}${sl('shade', 'Shading', 0, 100)}</div>
+       <div data-look="toon">${col('c1', 'Fill', 't')}${col('cshade', 'Shade', 't')}${col('ink', 'Outline', 't')}${sl('ow', 'Outline width', 0, 12, .5)}</div>`
+    : kind === 'fire'
+      ? `${col('c0', 'Core', '')}${col('c1', 'Middle', '')}${col('c2', 'Edge', '')}<div data-look="real">${sl('glow', 'Glow', 0, 100)}</div><div data-look="toon">${col('ink', 'Outline', 't')}${sl('ow', 'Outline width', 0, 10, .5)}</div>`
+      : `${col('c0', 'Water', '')}${col('c1', 'Highlight', '')}<div data-look="toon">${col('cshade', 'Shade', 't')}${col('ink', 'Outline', 't')}${sl('ow', 'Outline width', 0, 10, .5)}</div>`;
+  const sizes = kind === 'water' ? `${sl('s0', 'Drop size', 1, 40, .5)}${sl('s1', 'Size at end', 1, 40, .5)}` : kind === 'fire' ? `${sl('s0', 'Flame size', 2, 120)}${sl('s1', 'Size at top', .5, 60, .5)}` : `${sl('s0', 'Start size', 2, 120)}${sl('s1', 'End size', 4, 400)}`;
+  body.innerHTML = `
+    <div class="sim-top"><div class="field"><label for="${pre}Preset">Preset</label><select id="${pre}Preset" data-q="preset">${Object.entries(K.presets).map(([k, p]) => `<option value="${k}">${p.n}</option>`).join('')}<option value="custom">Custom</option></select></div>
+      <div class="field"><label>Look</label>${seg('look', [['real', 'Realistic'], ['toon', 'Cartoon']])}</div></div>
+    <details open><summary>Source</summary>${seg('shape', [['point', 'Point'], ['line', 'Line'], ['area', 'Area']])}
+      <div class="sim-row">${sl('w', 'Width', 10, Math.max(600, S.P.w + 200))}<button class="btn sm" type="button" data-q="pick" title="Click the canvas where ${what} should come from">Pick On Canvas</button></div>
+      <p class="hint">Move it over time with the layer's X/Y keys (Transform tool or Keys tab).</p></details>
+    <details open><summary>Emission</summary>${seg('mode', [['stream', 'Stream'], ['burst', 'Burst']])}
+      <div data-only="stream">${sl('rate', K.unit + ' / second', 1, kind === 'smoke' ? 60 : 300)}${sl('pre', 'Already flowing (s)', 0, 6, .5)}</div>
+      <div data-only="burst">${sl('burst', K.unit, 5, kind === 'smoke' ? 200 : 400)}</div>${sl('start', 'Start frame', 0, Math.max(1, S.P.frames.length - 1))}</details>
+    <details open><summary>Motion</summary>${motion}</details>
+    <details open><summary>Look</summary>${sl('life', 'Lifetime (s)', kind === 'smoke' ? .3 : .1, 8, .05)}${sizes}${sl('op', 'Opacity %', 5, 100)}${looks}
+      <div class="sim-row"><div class="field"><label for="${pre}Q">Quality</label><select id="${pre}Q" data-q="q"><option value="draft">Draft (fastest)</option><option value="normal">Normal</option><option value="high">High</option></select></div><button class="btn sm" type="button" data-q="seed" title="Same settings, different particles">New Variation</button></div></details>`;
+  const q = k => body.querySelector(`[data-q="${k}"]`);
+  const sync = () => {
+    const s = cur(); if (!s) return;
+    $$('[data-s]', body).forEach(r => { r.value = s[r.dataset.s]; const st = +r.step; r.nextElementSibling.textContent = (+s[r.dataset.s]).toFixed(st && st < .1 ? 2 : st && st < 1 ? 1 : 0); });
+    $$('[data-sc]', body).forEach(c => { c.value = s[c.dataset.sc]; });
+    $$('[data-sb]', body).forEach(c => { c.checked = !!s[c.dataset.sb]; });
+    $$('[data-sg]', body).forEach(g => $$('button', g).forEach(b => b.setAttribute('aria-pressed', s[g.dataset.sg] === b.dataset.v)));
+    $$('[data-only]', body).forEach(d => d.hidden = d.dataset.only !== s.mode);
+    $$('[data-look]', body).forEach(d => d.hidden = d.dataset.look !== s.look);
+    $$('[data-gnd]', body).forEach(d => d.hidden = !s.gnd);
+    body.querySelector('[data-s="w"]').closest('.sl').hidden = s.shape === 'point';
+    q('preset').value = K.presets[s.preset] ? s.preset : 'custom'; q('q').value = s.q;
+  };
+  let tm = 0;
+  const changed = (custom = true) => { const s = cur(); if (!s) return; if (custom) s.preset = 'custom'; sync(); clearTimeout(tm); tm = setTimeout(() => { markDirty(); render(); }, 30); edited && edited(); };
+  $$('[data-s]', body).forEach(r => r.oninput = () => { const s = cur(); if (!s) return; s[r.dataset.s] = +r.value; changed(); });
+  $$('[data-sc]', body).forEach(c => c.oninput = () => { const s = cur(); if (!s) return; s[c.dataset.sc] = c.value; changed(); });
+  $$('[data-sb]', body).forEach(c => c.onchange = () => { const s = cur(); if (!s) return; s[c.dataset.sb] = c.checked; changed(); });
+  $$('[data-sg]', body).forEach(g => $$('button', g).forEach(b => b.onclick = () => { const s = cur(); if (!s) return; const k = g.dataset.sg; if (k === 'look' && s.look !== b.dataset.v && kind === 'smoke') { if (b.dataset.v === 'toon') { s._op = s.op; s.op = 100; } else if (s._op) s.op = s._op; } s[k] = b.dataset.v; changed(k !== 'look'); }));
+  q('preset').onchange = e => { const s = cur(), p = K.presets[e.target.value]; if (!s || !p) return; Object.assign(s, p.p, p.at ? p.at(S.P) : {}, { preset: e.target.value }); changed(false); };
+  q('q').onchange = e => { const s = cur(); if (!s) return; s.q = e.target.value; changed(false); };
+  q('seed').onclick = () => { const s = cur(); if (!s) return; s.seed = 1 + Math.floor(Math.random() * 99999); changed(false); };
+  q('pick').onclick = () => { simPickLid = lid; simPickWhat = 'source'; toast(`Click the canvas where ${what} should come from`); };
+  if (q('pickg')) q('pickg').onclick = () => { simPickLid = lid; simPickWhat = 'ground'; toast('Click the canvas where the ground is'); };
+  sync();
+  return { sync, stop: () => clearTimeout(tm) };
+}
+async function smokeDialog(L) {
+  L = L || L_(); if (!L || !L.sim) return;
+  const lid = L.id, before = JSON.parse(JSON.stringify(L.sim)), K = simKind(L.sim);
+  const body = document.createElement('div'); body.className = 'adj sim-dlg';
+  const ui = smokeUI(body, lid, null, 'sm');
+  const h = document.createElement('p'); h.className = 'hint'; h.textContent = `${K.n} is worked out once per frame and kept, so playback stays quick. Drag this window by its title to see the canvas; you can scrub the timeline while it's open.`; body.appendChild(h);
+  const ok = await dialog({ title: K.n + ' — ' + L.name, body, float: true, buttons: [['Cancel', false, 'ghost'], ['Done', true, 'primary']] });
+  simPickLid = null; ui.stop();
+  const X = S.P.layers.find(l => l.id === lid); if (!X) return;
+  if (!ok) { X.sim = before; markDirty(); render(); return; }
+  const after = JSON.parse(JSON.stringify(X.sim)); if (JSON.stringify(after) === JSON.stringify(before)) return;
+  const put = v => { const Y = S.P.layers.find(l => l.id === lid); if (Y) { Y.sim = JSON.parse(JSON.stringify(v)); markDirty(); render(); } };
+  pushUndo({ label: K.n + ' settings', undo: () => put(before), redo: () => put(after) }); markDirty(); render();
+}
+/* Effects tab: a simulation layer gets one button that opens its settings window */
+function syncSmokePane() {
+  const box = $('#fxSmoke'); if (!box) return;
+  const L = S.P && L_(), on = !!(L && L.sim); box.hidden = !on;
+  if (!on) { box.innerHTML = ''; delete box.dataset.lid; return; }
+  const tag = L.id + ':' + L.sim.kind; if (box.dataset.lid === tag) return;
+  box.dataset.lid = tag;
+  box.innerHTML = `<button class="btn sm" type="button" id="fxSmokeBtn">${simKind(L.sim).n} Settings…</button>`;
+  $('#fxSmokeBtn').onclick = () => smokeDialog(L_());
+}
+/* "Pick On Canvas" / "Pick Ground": the next click on the canvas sets it */
+function simPickAt(p) {
+  const L = simPickLid && S.P.layers.find(l => l.id === simPickLid); if (!L) return false;
+  if (simPickWhat === 'ground') { L.sim.gy = Math.round(p.y); L.sim.gnd = true; toast('Ground placed'); }
+  else { const t = tfAt(L, S.fi) || KDEF; L.sim.x = Math.round(p.x - (t.x || 0)); L.sim.y = Math.round(p.y - (t.y || 0)); toast(simKind(L.sim).n + ' source placed'); }
+  simPickLid = null; simPickWhat = 'source'; markDirty(); render();
+  const dlg = document.querySelector('.sim-dlg'); if (dlg) $$('[data-sb]', dlg).forEach(c => { c.checked = !!L.sim[c.dataset.sb]; }); // keep the window's checkbox in step
+  return true;
+}
+/* the source marker (and water's ground line) on the canvas while the layer is selected */
+function drawSimOverlay(x) {
+  const L = S.P && L_(); if (!L || !L.sim || S.playing) return;
+  const s = L.sim, p = simSource(L, S.fi), k = tfAt(L, S.fi) || KDEF, sc = k.s == null ? 1 : k.s, z = 1 / (S.zoom || 1) / sc;
+  x.save(); x.translate(p.x, p.y); x.rotate((k.r || 0) * Math.PI / 180); x.scale(sc, sc); x.translate(-p.x, -p.y); // follow the layer's scale and rotation
+  x.lineWidth = 1.5 * z; x.strokeStyle = '#2a7de1'; x.fillStyle = 'rgba(42,125,225,.18)'; x.setLineDash([5 * z, 4 * z]);
+  if (s.shape === 'line') { x.beginPath(); x.moveTo(p.x - s.w / 2, p.y); x.lineTo(p.x + s.w / 2, p.y); x.stroke(); }
+  else if (s.shape === 'area') { x.strokeRect(p.x - s.w / 2, p.y - s.w * .3, s.w, s.w * .6); }
+  if (s.kind === 'water' && s.gnd) { x.strokeStyle = 'rgba(42,125,225,.7)'; x.beginPath(); x.moveTo(-S.P.w, s.gy); x.lineTo(S.P.w * 2, s.gy); x.stroke(); x.fillStyle = '#2a7de1'; x.font = `${11 * z}px system-ui, sans-serif`; x.fillText('ground', 6 * z, s.gy - 5 * z); x.fillStyle = 'rgba(42,125,225,.18)'; }
+  x.setLineDash([]); x.beginPath(); x.arc(p.x, p.y, 7 * z, 0, 7); x.fill(); x.stroke();
+  const a = s.dir * Math.PI / 180; x.beginPath(); x.moveTo(p.x, p.y); x.lineTo(p.x + Math.cos(a) * 26 * z, p.y + Math.sin(a) * 26 * z); x.stroke();
+  x.restore();
 }
 
 </script>
