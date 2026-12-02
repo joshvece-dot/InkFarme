@@ -5,6 +5,9 @@ on:
   push:
     tags: ['v*']
 
+permissions:
+  contents: write
+
 jobs:
   build:
     strategy:
@@ -24,6 +27,9 @@ jobs:
         with:
           node-version: 22
       - run: npm install
+      # lets the app find this repository's releases for updates
+      - run: npm pkg set inkframe.updateRepo=${{ github.repository }}
+        shell: bash
       - run: npm run ${{ matrix.script }}
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
@@ -35,3 +41,27 @@ jobs:
             dist/*.exe
             dist/*.AppImage
           if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+      - name: Publish a GitHub Release (the apps check it for updates)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          SHELL_V=$(node -p "(require('./package.json').inkframe||{}).shell||1")
+          mkdir -p rel
+          cp app/index.html rel/studio.html
+          echo "{\"version\":\"$VERSION\",\"shell\":$SHELL_V}" > rel/manifest.json
+          find out -type f \( -name '*.dmg' -o -name '*.exe' -o -name '*.AppImage' \) -exec cp {} rel/ \;
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            gh release upload "v$VERSION" rel/* --clobber
+          else
+            gh release create "v$VERSION" rel/* --title "Inkframe Studio $VERSION" --notes "Download the installer for your computer below. Installed apps update themselves."
+          fi
