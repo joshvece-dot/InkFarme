@@ -69,9 +69,10 @@ async function checkForUpdates(manual) {
     const man = mf ? await (await fetch(mf.browser_download_url, { headers: { 'User-Agent': 'Inkframe-Studio' } })).json() : { version: ver, shell: SHELL };
     if (!newer(man.version || ver, currentVersion())) { if (manual) dialog.showMessageBox(win, { type: 'info', message: 'Inkframe Studio is up to date', detail: 'You have version ' + currentVersion() + '.' }); return; }
     if ((man.shell || 1) > SHELL) { /* the desktop app itself changed: get the installer for this computer */
-      const ext = process.platform === 'darwin' ? '.dmg' : process.platform === 'win32' ? '.exe' : '.AppImage', a = assets.find(x => x.name.endsWith(ext));
+      const ext = process.platform === 'darwin' ? '.dmg' : process.platform === 'win32' ? '.exe' : '.AppImage';
+      const a = assets.find(x => x.name.endsWith(ext)) || (process.platform === 'darwin' ? assets.find(x => x.name.endsWith('.zip') && /mac/i.test(x.name) && (process.arch === 'arm64') === /arm64/i.test(x.name)) : null); // Mac builds from GitHub are .zip files
       if (!a) return;
-      const { response } = await dialog.showMessageBox(win, { type: 'info', buttons: ['Download and open', 'Later'], defaultId: 0, cancelId: 1, message: `Inkframe Studio ${man.version} is available`, detail: process.platform === 'darwin' ? 'This update includes a new app. It will download and open — drag Inkframe Studio into Applications and choose Replace.' : 'This update includes a new installer. It will download and start; your projects are kept.' });
+      const { response } = await dialog.showMessageBox(win, { type: 'info', buttons: ['Download and open', 'Later'], defaultId: 0, cancelId: 1, message: `Inkframe Studio ${man.version} is available`, detail: process.platform === 'darwin' ? 'This update includes a new app. It will download and open — if it’s a .zip, it unzips in Downloads; drag Inkframe Studio into Applications and choose Replace.' : 'This update includes a new installer. It will download and start; your projects are kept.' });
       if (response !== 0) return;
       const dest = await download(a.browser_download_url, path.join(app.getPath('downloads'), a.name));
       await shell.openPath(dest); if (process.platform === 'win32') setTimeout(() => app.quit(), 1500);
